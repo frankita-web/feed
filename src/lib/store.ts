@@ -782,11 +782,13 @@ export function newScript(project: string, fields: Partial<Script> = {}): Script
   };
 }
 
-/** Borra varias publicaciones de una vez (se deshace con ⌘Z). */
-export function deletePosts(ids: string[]) {
+/** Borra varias publicaciones (y notas del calendario) de una vez (se deshace con ⌘Z). */
+export function deletePosts(ids: string[], noteKeys: string[] = []) {
   const s = read();
   const out = new Set(ids);
-  write({ ...s, posts: s.posts.filter((p) => !out.has(p.id)) });
+  const notes = { ...s.notes };
+  for (const key of noteKeys) delete notes[key];
+  write({ ...s, posts: s.posts.filter((p) => !out.has(p.id)), notes });
 }
 
 export function deletePost(id: string) {

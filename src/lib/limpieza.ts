@@ -32,10 +32,9 @@ async function hasPhoto(post: Post) {
   return false;
 }
 
-export async function cleanup() {
+/** Issi y Crissis: los posts que quedaron sin foto. */
+async function withoutPhotos() {
   if (localStorage.getItem(DONE)) return;
-  await afterFirstSync();
-  await afterRescue();
   const candidates = currentState().posts.filter(
     (p) => PROJECTS.has(p.project) && (p.createdAt ?? 0) < BEFORE,
   );
@@ -54,4 +53,44 @@ export async function cleanup() {
     "ok",
     "limpieza",
   );
+}
+
+// Pedido de Franca (1 dic 2026): en Cancino queda solo lo de noviembre 2026 en adelante, en el feed
+// y en el calendario. Lo nuevo sin fecha se queda; lo publicado sin fecha es de antes y se va.
+const CANCINO_DONE = "feed-planner:limpieza-cancino-nov";
+const FROM = "2026-11-01";
+
+async function cancinoBeforeNovember() {
+  if (localStorage.getItem(CANCINO_DONE)) return;
+  const s = currentState();
+  const ids = s.posts
+    .filter(
+      (p) =>
+        p.project === "cancino" &&
+        (p.createdAt ?? 0) < BEFORE &&
+        (p.date ? p.date < FROM : p.status === "publicado"),
+    )
+    .map((p) => p.id);
+  const notes = Object.keys(s.notes ?? {}).filter((key) => {
+    const [project, date] = key.split(":");
+    return project === "cancino" && !!date && date < FROM;
+  });
+  localStorage.setItem(CANCINO_DONE, new Date().toISOString());
+  if (!ids.length && !notes.length) return;
+  await saveBackup("antes de dejar Cancino desde noviembre");
+  deletePosts(ids, notes);
+  notify(
+    `Cancino: quedó solo lo de noviembre en adelante (se sacaron ${ids.length} posts anteriores${
+      notes.length ? ` y ${notes.length} notas del calendario` : ""
+    }). Quedó una copia guardada.`,
+    "ok",
+    "limpieza-cancino",
+  );
+}
+
+export async function cleanup() {
+  await afterFirstSync();
+  await afterRescue();
+  await withoutPhotos();
+  await cancinoBeforeNovember();
 }
