@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { addDays, shortDate, todayKey } from "@/lib/dates";
 import { datesFollowOrder, outOfOrder, placeAt, weeklySlots } from "@/lib/feed-order";
 import { storeImage, useMissingCount } from "@/lib/images";
@@ -49,6 +49,8 @@ export function FeedView({
   const [rewriting, setRewriting] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [replacing, setReplacing] = useState(false);
+  // Selección como en Illustrator o Canva: clic elige, Shift/⌘ + clic suma, Delete saca del feed.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const missingPhotos = useMissingCount();
   const planRef = useRef<HTMLInputElement>(null);
 
@@ -208,6 +210,44 @@ export function FeedView({
       feedToBank(post);
   };
 
+  const select = (post: Post, add: boolean) =>
+    setSelected((current) => {
+      if (!add) return new Set([post.id]);
+      const next = new Set(current);
+      if (next.has(post.id)) next.delete(post.id);
+      else next.add(post.id);
+      return next;
+    });
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // Mientras se escribe o con una ventana abierta, las teclas hacen lo de siempre.
+      const target = e.target as HTMLElement | null;
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)))
+        return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (e.key === "Escape") setSelected(new Set());
+      else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        setSelected(new Set(planned.map((p) => p.id)));
+      } else if ((e.key === "Delete" || e.key === "Backspace") && selected.size) {
+        e.preventDefault();
+        // Solo lo nuevo sale del feed; lo publicado no se toca.
+        const out = planned.filter((p) => selected.has(p.id));
+        if (!out.length) return;
+        out.forEach(feedToBank);
+        setSelected(new Set());
+        notify(
+          `${out.length === 1 ? "Salió 1 post" : `Salieron ${out.length} posts`} del feed (las fotos vuelven al banco). ⌘Z para deshacer.`,
+          "ok",
+          "feed-borrar",
+        );
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [planned, selected]);
+
   const LIMIT = 18;
   const grid = (list: Post[], column: Column) => (
     <>
@@ -221,7 +261,11 @@ export function FeedView({
               key={post.id}
               role="button"
               tabIndex={0}
-              onClick={() => setEditing(post)}
+              onClick={(e) => {
+                e.stopPropagation();
+                select(post, e.shiftKey || e.metaKey || e.ctrlKey);
+              }}
+              onDoubleClick={() => setEditing(post)}
               onKeyDown={(e) => e.key === "Enter" && setEditing(post)}
               draggable={movable}
               onDragStart={(e) => {
@@ -243,8 +287,12 @@ export function FeedView({
               className={`group relative block outline-none ${movable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${
                 moving === post.id ? "opacity-40" : ""
               } ${target === post.id && moving !== post.id ? "z-10 shadow-[inset_4px_0_0_0_#161616] brightness-95" : ""}`}
+              title={movable ? "Doble clic para editar · Delete para sacar del feed" : "Doble clic para editar"}
             >
               <FeedTile post={post} planned={isNew ? plannedLabel(post) : undefined} />
+              {selected.has(post.id) && (
+                <div className="pointer-events-none absolute inset-0 z-10 ring-[3px] ring-[#1473e6] ring-inset" />
+              )}
               <div className="absolute right-1.5 bottom-1.5 flex gap-1 opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
                 <button
                   onClick={(e) => {
@@ -296,7 +344,8 @@ export function FeedView({
   );
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pt-10 pb-16 sm:px-8">
+    // Clic en el fondo suelta la selección.
+    <div className="mx-auto max-w-6xl px-4 pt-10 pb-16 sm:px-8" onClick={() => setSelected(new Set())}>
       <BankPanel project={project} bank={bank} posts={posts} onUse={(item) => fromBank(item)} />
       <div className="mx-auto max-w-xl">
         {missingPhotos > 0 && (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { takeFromBank, useBank } from "@/lib/bank";
 import { FRAMES, downloadFramed, frameOf } from "@/lib/frames";
 import { notify } from "@/lib/toast";
@@ -458,6 +458,21 @@ function Carousel({
   const url = useImageUrl(video ? video.id : (media[view] ?? null));
   const missingHere = useIsMissing(video ? null : media[view]);
   const pick = () => inputRef.current?.click();
+
+  // Como en Illustrator o Canva: con una foto elegida, Delete la quita.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Delete" && e.key !== "Backspace") return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)))
+        return;
+      if (!total) return;
+      e.preventDefault();
+      onRemove(view);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onRemove, total, view]);
 
   const captureFrame = async () => {
     const el = videoRef.current;
