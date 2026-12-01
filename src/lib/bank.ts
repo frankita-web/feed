@@ -70,16 +70,25 @@ const EXTENSION: Record<string, string> = {
   "video/webm": "webm",
 };
 
-/** Sube un archivo del navegador a internet y devuelve su dirección. */
-export async function pushFile(id: string) {
+/** Peso legible: "350 KB", "48 MB". */
+export const weight = (bytes: number) =>
+  bytes < 1024 ** 2 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${Math.round(bytes / 1024 ** 2)} MB`;
+
+/**
+ * Sube un archivo del navegador a internet y devuelve su dirección. `onProgress` recibe el peso
+ * del archivo y cuánto va (0–100).
+ */
+export async function pushFile(id: string, onProgress?: (size: number, percent: number) => void) {
   const blob = await readLocal(id);
   if (!blob) throw new Error(`Falta el archivo ${id}`);
   const name = `media/${crypto.randomUUID()}.${EXTENSION[blob.type] ?? "bin"}`;
+  onProgress?.(blob.size, 0);
   await upload(name, blob, {
     access: "private",
     handleUploadUrl: "/api/subir",
     contentType: blob.type,
     multipart: blob.size > 20 * 1024 * 1024,
+    onUploadProgress: ({ percentage }) => onProgress?.(blob.size, Math.round(percentage)),
   });
   return { url: `/api/media/${name}`, size: blob.size };
 }
@@ -92,6 +101,12 @@ async function pushItem(start: BankItem) {
     const { url, size } = await pushFile(item.image);
     bytes += size;
     item = { ...item, image: url, bytes };
+    updateLocalBankItem(item);
+  }
+  // Los videos no se suben (pesan mucho): en internet queda su foto de portada.
+  const local = item.files.filter((f) => isLocal(f.id) && f.type.startsWith("video/"));
+  if (local.length) {
+    item = { ...item, files: item.files.filter((f) => !local.includes(f)) };
     updateLocalBankItem(item);
   }
   for (const file of item.files) {

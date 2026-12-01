@@ -3,12 +3,11 @@
 import { upload } from "@vercel/blob/client";
 import { shortDate } from "./dates";
 import { shrinkImage } from "./images";
-import { shrinkVideo } from "./media";
 import type { BankItem, Post } from "./types";
 
 // «Reponer fotos»: las fotos que se borraron de internet se vuelven a subir a la MISMA dirección,
 // así vuelven solas a todos los lugares donde estaban (feed, calendario, ficha, banco) sin tocar
-// el contenido.
+// el contenido. Solo fotos: los videos ya no se guardan en internet (pesan mucho).
 
 /** Un archivo que falta en internet y dónde se usaba. */
 export type Slot = {
@@ -17,13 +16,12 @@ export type Slot = {
   title: string;
   detail: string;
   caption: string;
-  video: boolean;
   /** Nombres con que se puede reconocer el archivo (nombre del archivo original o título). */
   keys: string[];
 };
 
 const PATH = /^\/api\/media\/(media\/[\w.-]+)$/;
-const VIDEO = /\.(mp4|mov|webm|bin)$/i;
+const PHOTO = /\.(jpe?g|png|webp)$/i;
 
 /** Sin mayúsculas, tildes, extensión ni separadores, para comparar nombres. */
 export const keyOf = (name: string) =>
@@ -40,13 +38,12 @@ function slotsOf(project: string, posts: Post[], bank: BankItem[]) {
   const slots = new Map<string, Slot>();
   const add = (
     url: string | null | undefined,
-    fields: Omit<Slot, "url" | "path" | "keys" | "video">,
+    fields: Omit<Slot, "url" | "path" | "keys">,
     key: string | null,
-    video = false,
   ) => {
     const path = url && PATH.exec(url)?.[1];
-    if (!url || !path) return;
-    const slot = slots.get(url) ?? { ...fields, url, path, keys: [], video: video || VIDEO.test(path) };
+    if (!url || !path || !PHOTO.test(path)) return;
+    const slot = slots.get(url) ?? { ...fields, url, path, keys: [] };
     if (key && !slot.keys.includes(keyOf(key))) slot.keys.push(keyOf(key));
     slots.set(url, slot);
   };
@@ -62,14 +59,11 @@ function slotsOf(project: string, posts: Post[], bank: BankItem[]) {
     // El título solo sirve para la portada: así se llamaba la foto al subirla.
     add(post.image, { ...base, detail: slides.length ? `${when} · portada` : when }, post.title);
     slides.forEach((id, i) => add(id, { ...base, detail: `${when} · foto ${i + 2}` }, null));
-    for (const file of post.files ?? [])
-      add(file.id, { ...base, detail: `${when} · video` }, file.name, file.type.startsWith("video/"));
   }
   for (const item of bank) {
     if (item.project !== project) continue;
     const base = { title: item.name, caption: "", detail: "en el banco" };
     add(item.image, base, item.name);
-    for (const file of item.files) add(file.id, base, file.name, file.type.startsWith("video/"));
   }
   return [...slots.values()];
 }
@@ -111,14 +105,46 @@ export function matchByName(files: File[], slots: Slot[]) {
 
 /** Sube el archivo a la misma dirección que tenía el que se borró. */
 export async function refill(slot: Slot, file: File) {
-  const isVideo = file.type.startsWith("video/");
-  if (slot.video !== isVideo)
-    throw new Error(slot.video ? "Aquí va un video." : "Aquí va una foto.");
-  const blob = isVideo ? await shrinkVideo(file) : await shrinkImage(file);
+  if (!file.type.startsWith("image/")) throw new Error("Aquí va una foto.");
+  const blob = await shrinkImage(file);
   await upload(slot.path, blob, {
     access: "private",
     handleUploadUrl: "/api/subir",
     contentType: blob.type,
     multipart: blob.size > 20 * 1024 * 1024,
   });
+}
+
+/** Foto chica en base64, para que la IA la mire sin gastar de más. */
+async function thumb(file: File) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 384 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas.toDataURL("image/jpeg", 0.7).split(",")[1];
+}
+
+/** La IA sugiere a qué lugar va cada foto (de a 12). Devuelve id de foto → dirección del lugar. */
+export async function suggest(photos: { id: string; file: File }[], slots: Slot[]) {
+  const result = new Map<string, string>();
+  const posts = slots.map((s) => ({ id: s.url, title: s.title, detail: s.detail, caption: s.caption }));
+  for (let i = 0; i < photos.length; i += 12) {
+    const open = posts.filter((p) => ![...result.values()].includes(p.id));
+    if (!open.length) break;
+    const group = await Promise.all(
+      photos.slice(i, i + 12).map(async ({ id, file }) => ({ id, name: file.name, image: await thumb(file) })),
+    );
+    const response = await fetch("/api/emparejar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ photos: group, posts: open }),
+    });
+    const answer = (await response.json()) as { pairs?: { photo: string; post: string }[]; error?: string };
+    if (!response.ok) throw new Error(answer.error ?? "La IA no pudo sugerir.");
+    for (const { photo, post } of answer.pairs ?? []) result.set(photo, post);
+  }
+  return result;
 }

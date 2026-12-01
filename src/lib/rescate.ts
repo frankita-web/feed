@@ -54,15 +54,15 @@ async function adoptLeftovers(json: string) {
   for (const id of await localFileIds()) {
     if (json.includes(`"${id}"`)) continue;
     const blob = await readLocal(id);
-    if (!blob || !/^(image|video)\//.test(blob.type)) continue;
+    // Los videos no se suben (pesan mucho): solo las fotos pasan al banco.
+    if (!blob || !blob.type.startsWith("image/")) continue;
     const name = `Recuperado ${items.length + 1}`;
-    const video = blob.type.startsWith("video/");
     items.push({
       id: crypto.randomUUID(),
       project: /\/proyecto\/([^/]+)/.exec(location.pathname)?.[1] ?? "cancino",
       name,
-      image: video ? null : id,
-      files: video ? [{ id, name, type: blob.type, size: blob.size }] : [],
+      image: id,
+      files: [],
       createdAt: Date.now(),
     });
   }

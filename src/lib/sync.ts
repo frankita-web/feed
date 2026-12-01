@@ -1,7 +1,7 @@
 "use client";
 
-import { pushFile } from "./bank";
-import { localFileIds, removeImage } from "./images";
+import { pushFile, weight } from "./bank";
+import { localFileIds, readLocal, removeImage } from "./images";
 import {
   adoptState,
   afterRescue,
@@ -161,30 +161,38 @@ async function moveFiles() {
   try {
     // Lo del banco lo sube bank.ts.
     const json = JSON.stringify(shared(currentState()));
-    const ids = (await localFileIds()).filter((id) => json.includes(`"${id}"`));
+    const used = (await localFileIds()).filter((id) => json.includes(`"${id}"`));
+    // Los videos no se suben (pesan mucho): se quedan solo en este navegador.
+    const ids: string[] = [];
+    for (const id of used) if (!(await readLocal(id))?.type.startsWith("video/")) ids.push(id);
     let done = 0;
     let failed = 0;
+    let reason = "";
     for (const id of ids) {
-      if (ids.length > 1)
-        banner(`Subiendo tus fotos y videos a internet… ${done + 1} de ${ids.length}. No cierres esta página.`);
       try {
-        const { url } = await pushFile(id);
+        // Con el peso y el avance, para ver si es lento o si está trabado.
+        const { url } = await pushFile(id, (size, percent) =>
+          banner(
+            `Subiendo tus fotos y videos a internet… ${done + 1} de ${ids.length} (${weight(size)}, ${percent}%). No cierres esta página.`,
+          ),
+        );
         replaceFileId(id, url);
         await removeImage(id);
       } catch (error) {
         // Queda en el navegador y se reintenta la próxima vez.
         console.error(id, error);
         failed += 1;
+        reason = (error as Error).message || String(error);
       }
       done += 1;
     }
-    if (ids.length > 1)
+    if (failed)
       banner(
-        failed
-          ? `Faltaron ${failed} archivos: se reintentan solos en un rato.`
-          : "Listo: tus fotos y videos ya están en internet.",
+        `No se pudieron subir ${failed} de ${ids.length} archivos. Motivo: ${reason}. Siguen guardados en este navegador y se reintentan solos.`,
         true,
+        30_000,
       );
+    else if (ids.length > 1) banner("Listo: tus fotos y videos ya están en internet.", true);
   } catch (error) {
     console.error(error);
   } finally {
@@ -192,7 +200,7 @@ async function moveFiles() {
   }
 }
 
-function banner(text: string, done = false) {
+function banner(text: string, done = false, wait = 5000) {
   let box = document.getElementById("sync-banner");
   if (!box) {
     box = document.createElement("div");
@@ -205,7 +213,7 @@ function banner(text: string, done = false) {
     document.body.append(box);
   }
   box.textContent = text;
-  if (done) setTimeout(() => box.remove(), 5000);
+  if (done) setTimeout(() => box.remove(), wait);
 }
 
 const date = (ms: number) =>

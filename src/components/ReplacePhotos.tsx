@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useBank } from "@/lib/bank";
-import { matchByName, missingSlots, refill, type Slot } from "@/lib/reponer";
+import { matchByName, missingSlots, refill, suggest, type Slot } from "@/lib/reponer";
 import type { Post, Project } from "@/lib/types";
 import { Modal, buttonClass, darkButtonClass } from "./Modal";
 
@@ -30,7 +30,11 @@ export function ReplacePhotos({
   const [loose, setLoose] = useState<Loose[]>([]);
   const [summary, setSummary] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  // Sugerencias de la IA: dirección del lugar → foto sin reconocer.
+  const [ideas, setIdeas] = useState<Record<string, string>>({});
+  const [thinking, setThinking] = useState(false);
   const allInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
   const oneInput = useRef<HTMLInputElement>(null);
   const picking = useRef<Slot | null>(null);
 
@@ -59,21 +63,58 @@ export function ReplacePhotos({
   }
 
   async function uploadAll(files: File[]) {
-    const list = files.filter((f) => /^(image|video)\//.test(f.type));
+    const list = files.filter((f) => f.type.startsWith("image/"));
     if (!list.length) return;
     const { pairs, rest } = matchByName(list, open);
     setSummary(`Subiendo ${pairs.length} fotos que se reconocieron por su nombre…`);
     let ok = 0;
     for (const { file, slot } of pairs) if (await put(slot, file)) ok += 1;
-    setLoose((l) => [
-      ...l,
-      ...rest.map((file) => ({ id: crypto.randomUUID(), file, preview: URL.createObjectURL(file) })),
-    ]);
-    setSummary(
-      `${ok} ${ok === 1 ? "foto volvió" : "fotos volvieron"} a su lugar por el nombre.` +
-        (rest.length ? ` ${rest.length} no se reconocieron: arrástralas abajo a su post.` : ""),
-    );
+    const added = rest.map((file) => ({ id: crypto.randomUUID(), file, preview: URL.createObjectURL(file) }));
+    setLoose((l) => [...l, ...added]);
+    const byName = `${ok} ${ok === 1 ? "foto volvió" : "fotos volvieron"} a su lugar por el nombre.`;
+    const left = open.filter((s) => !pairs.some((p) => p.slot.url === s.url));
+    if (!added.length || !left.length) {
+      setSummary(byName);
+      return;
+    }
+    // Las que no se reconocen por el nombre: la IA sugiere dónde van, mirando la foto.
+    setSummary(`${byName} La IA está mirando las otras ${added.length} para sugerir dónde va cada una…`);
+    setThinking(true);
+    try {
+      const found = await suggest(added, left);
+      setIdeas((current) => {
+        const next = { ...current };
+        for (const [photo, slot] of found) next[slot] = photo;
+        return next;
+      });
+      setSummary(
+        `${byName} La IA sugiere dónde van ${found.size} de las otras ${added.length}: revísalas abajo y confirma.` +
+          (found.size < added.length ? " Las demás, arrástralas a su post." : ""),
+      );
+    } catch (e) {
+      setSummary(`${byName} ${(e as Error).message} Arrastra las otras ${added.length} a su post.`);
+    } finally {
+      setThinking(false);
+    }
   }
+
+  /** Acepta la sugerencia de la IA para ese lugar. */
+  async function accept(slot: Slot) {
+    const photo = loose.find((l) => l.id === ideas[slot.url]);
+    if (!photo) return;
+    if (await put(slot, photo.file)) {
+      setLoose((l) => l.filter((x) => x.id !== photo.id));
+      reject(slot);
+    }
+  }
+  function reject(slot: Slot) {
+    setIdeas((current) => {
+      const next = { ...current };
+      delete next[slot.url];
+      return next;
+    });
+  }
+  const pending = (slots ?? []).filter((s) => ideas[s.url] && !done[s.url]);
 
   async function dropOn(slot: Slot, e: DragEvent) {
     e.preventDefault();
@@ -87,6 +128,7 @@ export function ReplacePhotos({
   }
 
   const count = Object.keys(done).length;
+  const ideaOf = (slot: Slot) => loose.find((l) => l.id === ideas[slot.url]);
 
   return (
     <Modal title="Reponer fotos" onClose={onClose} size="md">
@@ -115,11 +157,21 @@ export function ReplacePhotos({
             }}
             className="mb-4 rounded-2xl border-[1.5px] border-dashed border-black/20 p-4 text-center"
           >
-            <button onClick={() => allInput.current?.click()} className={darkButtonClass}>
-              Subir todas mis fotos
-            </button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <button
+                onClick={() => folderInput.current?.click()}
+                disabled={thinking}
+                className={darkButtonClass}
+              >
+                Elegir la carpeta de las fotos
+              </button>
+              <button onClick={() => allInput.current?.click()} disabled={thinking} className={buttonClass}>
+                Elegir fotos sueltas
+              </button>
+            </div>
             <p className="mt-2 text-[12px] text-graphite">
-              O arrástralas aquí. Las que se llamen igual que antes se ponen solas en su lugar.
+              O arrástralas aquí. Las que se llamen igual que antes se ponen solas; para las demás, la
+              IA mira la foto y sugiere a qué post va.
             </p>
             {summary && <p className="mt-2 text-[13px] font-medium">{summary}</p>}
           </div>
@@ -138,18 +190,26 @@ export function ReplacePhotos({
                     className="h-20 w-16 shrink-0 cursor-grab overflow-hidden rounded-lg bg-[#dedede]"
                     title={l.file.name}
                   >
-                    {l.file.type.startsWith("image/") ? (
-                      // eslint-disable-next-line @next/next/no-img-element -- archivo local
-                      <img src={l.preview} alt={l.file.name} className="h-full w-full object-cover" />
-                    ) : (
-                      <span className="flex h-full items-center justify-center text-[10px]">▶ video</span>
-                    )}
+                    {/* eslint-disable-next-line @next/next/no-img-element -- archivo local */}
+                    <img src={l.preview} alt={l.file.name} className="h-full w-full object-cover" />
                   </div>
                 ))}
               </div>
             </div>
           )}
 
+          {pending.length > 0 && (
+            <div className="mb-3 flex justify-end">
+              <button
+                onClick={async () => {
+                  for (const slot of pending) await accept(slot);
+                }}
+                className={darkButtonClass}
+              >
+                Poner las {pending.length} sugerencias
+              </button>
+            </div>
+          )}
           <p className="mb-2 text-[13px] font-medium">
             {open.length
               ? `Faltan ${open.length} de ${slots.length}`
@@ -170,11 +230,13 @@ export function ReplacePhotos({
                 }`}
               >
                 <div className="flex h-16 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#dedede] text-[10px] text-graphite">
-                  {done[slot.url] ? (
+                  {done[slot.url] || ideaOf(slot) ? (
                     // eslint-disable-next-line @next/next/no-img-element -- archivo local
-                    <img src={done[slot.url]} alt="" className="h-full w-full object-cover" />
-                  ) : slot.video ? (
-                    "video"
+                    <img
+                      src={done[slot.url] ?? ideaOf(slot)!.preview}
+                      alt=""
+                      className={`h-full w-full object-cover ${done[slot.url] ? "" : "opacity-80"}`}
+                    />
                   ) : (
                     "foto"
                   )}
@@ -189,6 +251,16 @@ export function ReplacePhotos({
                 </div>
                 {done[slot.url] ? (
                   <span className="shrink-0 text-[12px] font-medium">✓ Lista</span>
+                ) : ideaOf(slot) && !busy[slot.url] ? (
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    <span className="text-[11px] text-graphite">¿Va aquí?</span>
+                    <button onClick={() => accept(slot)} className={darkButtonClass}>
+                      Sí
+                    </button>
+                    <button onClick={() => reject(slot)} className={buttonClass}>
+                      No
+                    </button>
+                  </span>
                 ) : (
                   <button
                     onClick={() => {
@@ -218,7 +290,7 @@ export function ReplacePhotos({
       <input
         ref={allInput}
         type="file"
-        accept="image/*,video/*"
+        accept="image/*"
         multiple
         className="hidden"
         onChange={(e) => {
@@ -227,9 +299,21 @@ export function ReplacePhotos({
         }}
       />
       <input
+        ref={folderInput}
+        type="file"
+        multiple
+        className="hidden"
+        // Elegir una carpeta entera (Safari y Chrome lo aceptan).
+        {...({ webkitdirectory: "" } as object)}
+        onChange={(e) => {
+          uploadAll(Array.from(e.target.files ?? []));
+          e.target.value = "";
+        }}
+      />
+      <input
         ref={oneInput}
         type="file"
-        accept="image/*,video/*"
+        accept="image/*"
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];

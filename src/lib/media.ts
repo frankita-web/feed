@@ -94,7 +94,11 @@ export async function shrinkVideo(file: File): Promise<File> {
   }
 }
 
-/** Guarda fotos y videos entregados. La primera imagen (o cuadro de video) es la portada. */
+/**
+ * Guarda fotos y videos entregados. La primera imagen (o cuadro de video) es la portada.
+ * La página es para ver el feed y ordenar el calendario: de un video se guarda solo una foto de
+ * portada (el video pesado se queda en el computador de Franca, como ella pidió el 1 dic 2026).
+ */
 export async function storeMedia(list: File[], hasCover: boolean) {
   const images: string[] = [];
   const files: Attachment[] = [];
@@ -103,17 +107,12 @@ export async function storeMedia(list: File[], hasCover: boolean) {
       images.push(await storeImage(file));
       continue;
     }
-    const stored = file.type.startsWith("video/") ? await shrinkVideo(file) : file;
-    files.push({
-      id: await storeFile(stored),
-      name: stored.name,
-      type: stored.type,
-      size: stored.size,
-    });
-    if (!hasCover && !images.length && file.type.startsWith("video/")) {
+    if (file.type.startsWith("video/")) {
       const frame = await videoFrame(file);
       if (frame) images.push(await storeImage(frame));
+      continue;
     }
+    files.push({ id: await storeFile(file), name: file.name, type: file.type, size: file.size });
   }
   return {
     cover: hasCover ? null : (images[0] ?? null),
