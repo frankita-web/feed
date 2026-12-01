@@ -16,7 +16,14 @@ import type { BankItem } from "./types";
 // y syncBank lo pasa a internet; también traslada lo que ya estaba guardado solo aquí.
 export const BANK_LIMIT = 1024 ** 3; // 1 GB incluido en el plan de Vercel
 
-type Snapshot = { items: BankItem[]; loaded: boolean; moving: number; failed: boolean };
+type Snapshot = {
+  items: BankItem[];
+  loaded: boolean;
+  moving: number;
+  failed: boolean;
+  /** Por qué no se pudo guardar en internet (para mostrarlo tal cual). */
+  reason?: string;
+};
 
 let snapshot: Snapshot = { items: [], loaded: false, moving: 0, failed: false };
 const listeners = new Set<() => void>();
@@ -105,6 +112,7 @@ let running = false;
 
 async function sweep() {
   let failed = false;
+  let reason: string | undefined;
   for (const item of localBank()) {
     const originals = [item.image, ...item.files.map((f) => f.id)].filter(
       (id): id is string => !!id && isLocal(id),
@@ -118,8 +126,9 @@ async function sweep() {
     } catch (error) {
       console.error(error);
       failed = true;
+      reason = (error as Error).message || String(error);
     }
-    update({ moving: localBank().length, failed });
+    update({ moving: localBank().length, failed, reason });
   }
 }
 
@@ -127,7 +136,7 @@ async function sweep() {
 export async function syncBank() {
   if (running || !localBank().length) return;
   running = true;
-  update({ moving: localBank().length, failed: false });
+  update({ moving: localBank().length, failed: false, reason: undefined });
   try {
     // Con varias pestañas abiertas, solo una sube.
     if (navigator.locks) await navigator.locks.request("feed-banco", sweep);

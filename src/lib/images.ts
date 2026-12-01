@@ -75,6 +75,28 @@ export async function readLocal(id: string) {
   return value ? toBlob(value) : null;
 }
 
+// Fotos guardadas en internet que no cargaron en esta página (ver «Reponer fotos»).
+const missing = new Set<string>();
+const missingListeners = new Set<() => void>();
+
+export function reportMissing(url: string) {
+  if (missing.has(url)) return;
+  missing.add(url);
+  missingListeners.forEach((l) => l());
+}
+
+/** Cuántas fotos no cargaron en esta página. */
+export function useMissingCount() {
+  return useSyncExternalStore(
+    (listener) => {
+      missingListeners.add(listener);
+      return () => missingListeners.delete(listener);
+    },
+    () => missing.size,
+    () => 0,
+  );
+}
+
 export function useImageUrl(id: string | null) {
   const url = useSyncExternalStore(
     subscribe,
@@ -89,6 +111,11 @@ export function useImageUrl(id: string | null) {
 
 /** Reduce la imagen a 1080px de ancho máx. (lo que usa Instagram) y la guarda. */
 export async function storeImage(file: File): Promise<string> {
+  return put(await shrinkImage(file));
+}
+
+/** La imagen a 1080px de ancho máx., en JPEG. */
+export async function shrinkImage(file: Blob): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, 1080 / bitmap.width);
   const canvas = document.createElement("canvas");
@@ -98,8 +125,8 @@ export async function storeImage(file: File): Promise<string> {
   const blob = await new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob"))), "image/jpeg", 0.85),
   );
-
-  return put(blob);
+  bitmap.close();
+  return blob;
 }
 
 /** Guarda cualquier archivo tal cual (videos, PDFs, diseños). */

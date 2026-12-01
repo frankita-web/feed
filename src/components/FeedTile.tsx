@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useImageUrl } from "@/lib/images";
+import { reportMissing, useImageUrl } from "@/lib/images";
 import { feedRank } from "@/lib/feed-order";
 import { frameBoxStyle, frameImageStyle, frameOf, type Frame } from "@/lib/frames";
 import type { Post } from "@/lib/types";
@@ -67,6 +67,10 @@ export function FeedTile({ post, planned }: { post: Post; planned?: string }) {
   const [broken, setBroken] = useState<string | null>(null);
   const missing = !!stored && stored === broken;
   const url = missing ? null : stored;
+  const fail = (src: string) => {
+    setBroken(src);
+    reportMissing(src);
+  };
   const video = post.files?.find((f) => f.type.startsWith("video/"));
   const videoUrl = useImageUrl(video?.id ?? null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -85,13 +89,13 @@ export function FeedTile({ post, planned }: { post: Post; planned?: string }) {
       }}
     >
       {url && frame ? (
-        <FramedImage src={url} alt={post.title} frame={frame} onError={() => setBroken(url)} />
+        <FramedImage src={url} alt={post.title} frame={frame} onError={() => fail(url)} />
       ) : url ? (
         // eslint-disable-next-line @next/next/no-img-element -- blob: URL local
         <img draggable={false}
           src={url}
           alt={post.title}
-          onError={() => setBroken(url)}
+          onError={() => fail(url)}
           className="absolute inset-0 h-full w-full object-cover object-top"
         />
       ) : (
@@ -100,7 +104,7 @@ export function FeedTile({ post, planned }: { post: Post; planned?: string }) {
             {post.title || "sin título"}
           </span>
           {missing ? (
-            <span className="text-[11px] text-graphite">Falta la foto: vuelve a subirla</span>
+            <span className="text-[11px] text-graphite">Falta la foto: usa «Reponer fotos»</span>
           ) : (
             planned && <span className="text-[11px] text-graphite">{post.format}</span>
           )}

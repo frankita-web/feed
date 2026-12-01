@@ -69,7 +69,7 @@ export function BankPanel({
     }
     setOrganizing(false);
   };
-  const { moving, failed, used } = useBank();
+  const { moving, failed, reason, used } = useBank();
   const megas = (bytes: number) => Math.round(bytes / 1024 ** 2);
 
   const upload = async (files: File[]) => {
@@ -82,7 +82,8 @@ export function BankPanel({
       );
       return;
     }
-    setUploading(list.length);
+    // Suma: se puede soltar otra tanda mientras la anterior sigue procesando.
+    setUploading((n) => n + list.length);
     const items: BankItem[] = [];
     for (const file of list) {
       const media = await storeMedia([file], false).catch(() => null);
@@ -133,7 +134,9 @@ export function BankPanel({
           </p>
           <p className="mt-0.5 text-[11px] text-graphite">
             {failed
-              ? `Quedan ${moving} sin guardar en internet: siguen en este navegador y se reintenta al volver a entrar.`
+              ? `Quedan ${moving} sin guardar en internet: siguen en este navegador y se reintenta al volver a entrar.${
+                  reason ? ` Motivo: ${reason}` : ""
+                }`
               : moving
                 ? `Guardando en internet… faltan ${moving}. No cierres la página.`
                 : `Guardado en internet · ${megas(used)} MB de 1 GB`}
@@ -142,6 +145,19 @@ export function BankPanel({
         <div className="flex flex-wrap gap-2">
           {chosen ? (
             <>
+              {(() => {
+                const all = mine.slice(0, 20).map((b) => b.id);
+                const allChosen = all.length > 0 && all.every((id) => chosen.has(id));
+                return (
+                  <button
+                    onClick={() => setChosen(new Set(allChosen ? [] : all))}
+                    className={buttonClass}
+                    title={mine.length > 20 ? "Se eligen las primeras 20 (el máximo por vez)" : undefined}
+                  >
+                    {allChosen ? "Quitar todas" : "Seleccionar todas"}
+                  </button>
+                );
+              })()}
               <button
                 onClick={() => setChosen(new Set(pending.slice(0, 20).map((b) => b.id)))}
                 className={buttonClass}

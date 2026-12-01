@@ -3,7 +3,7 @@
 import { useRef, useState, type DragEvent, type ReactNode } from "react";
 import { addDays, shortDate, todayKey } from "@/lib/dates";
 import { datesFollowOrder, outOfOrder, placeAt, weeklySlots } from "@/lib/feed-order";
-import { storeImage } from "@/lib/images";
+import { storeImage, useMissingCount } from "@/lib/images";
 import { reorderFeed, rewriteCaptions } from "@/lib/organize";
 import { saveBackup } from "@/lib/sync";
 import { notify } from "@/lib/toast";
@@ -27,6 +27,7 @@ import { buttonClass, darkButtonClass } from "./Modal";
 import { Logo } from "./Logo";
 import { PdfButton } from "./PdfButton";
 import { PostDialog } from "./PostDialog";
+import { ReplacePhotos } from "./ReplacePhotos";
 import { RestoreDates } from "./RestoreDates";
 
 export function FeedView({
@@ -48,6 +49,8 @@ export function FeedView({
   const [planDrop, setPlanDrop] = useState(false);
   const [rewriting, setRewriting] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  const [replacing, setReplacing] = useState(false);
+  const missingPhotos = useMissingCount();
   const planRef = useRef<HTMLInputElement>(null);
 
   const all = feedPosts(posts, project.slug);
@@ -298,6 +301,17 @@ export function FeedView({
       <BankPanel project={project} bank={bank} posts={posts} onUse={(item) => fromBank(item)} />
       <ShootTray project={project} posts={posts} shoots={shoots} />
       <div className="mx-auto max-w-xl">
+        {missingPhotos > 0 && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-ink px-4 py-3 text-[13px] text-white">
+            <span>Hay posts sin foto. Súbelas de nuevo y vuelven solas a su lugar.</span>
+            <button
+              onClick={() => setReplacing(true)}
+              className="rounded-full bg-white px-3.5 py-1.5 font-medium text-ink"
+            >
+              Reponer fotos
+            </button>
+          </div>
+        )}
         {/* Con lo nuevo: aquí se arma el feed que viene */}
         <section
           onDragOver={(e) => {
@@ -516,6 +530,9 @@ export function FeedView({
         </section>
       </div>
 
+      {replacing && (
+        <ReplacePhotos project={project} posts={posts} onClose={() => setReplacing(false)} />
+      )}
       {restoring && (
         <RestoreDates project={project} posts={posts} onClose={() => setRestoring(false)} />
       )}

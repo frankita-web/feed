@@ -1,4 +1,4 @@
-import { get } from "@vercel/blob";
+import { BlobNotFoundError, get, head } from "@vercel/blob";
 import { NextResponse, type NextRequest } from "next/server";
 
 type Context = { params: Promise<{ path: string[] }> };
@@ -39,6 +39,21 @@ export async function GET(request: NextRequest, context: Context) {
     status: headers.has("content-range") ? 206 : 200,
     headers,
   });
+}
+
+/** Solo revisa si el archivo existe (para «Reponer fotos» y el rescate). */
+export async function HEAD(_request: NextRequest, context: Context) {
+  const path = await mediaPath(context);
+  if (!path) return new NextResponse(null, { status: 404 });
+  try {
+    const blob = await head(path);
+    return new NextResponse(null, {
+      headers: { "Content-Type": blob.contentType, "Cache-Control": "no-store" },
+    });
+  } catch (error) {
+    if (error instanceof BlobNotFoundError) return new NextResponse(null, { status: 404 });
+    throw error;
+  }
 }
 
 // Sin DELETE a propósito: las fotos guardadas en internet no se borran (ver removeImage en images.ts).
