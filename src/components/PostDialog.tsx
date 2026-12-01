@@ -14,6 +14,7 @@ import {
   useIsMissing,
 } from "@/lib/images";
 import { linkUrl, storeMedia } from "@/lib/media";
+import { droppedImageUrl, fetchWebImage } from "@/lib/web-image";
 import { deletePost, savePost, usedByShoots } from "@/lib/store";
 import {
   FORMATS,
@@ -239,6 +240,10 @@ export function PostDialog({
             onAdd={addMedia}
             uploading={uploading > 0}
           />
+          <ArtSearch
+            query={draft.caption.split("\n")[0]?.trim() || draft.title}
+            onPick={(file) => addMedia([file])}
+          />
           {available.length > 0 && (
             <Field label="Elegir del banco">
               <div className="flex gap-2 overflow-x-auto pb-1">
@@ -459,6 +464,19 @@ function Carousel({
   const missingHere = useIsMissing(video ? null : media[view]);
   const pick = () => inputRef.current?.click();
 
+  /** Archivos desde la compu, o una imagen arrastrada desde Google u otra página. */
+  const addDropped = async (data: DataTransfer) => {
+    const files = Array.from(data.files);
+    if (files.length) return onAdd(files);
+    const url = droppedImageUrl(data);
+    if (!url) return;
+    try {
+      onAdd([await fetchWebImage(url)]);
+    } catch (error) {
+      alert((error as Error).message);
+    }
+  };
+
   // Como en Illustrator o Canva: con una foto elegida, Delete la quita.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -493,7 +511,7 @@ function Carousel({
     e.preventDefault();
     e.stopPropagation();
     if (dragged !== null) onMove(dragged, i);
-    else onAdd(Array.from(e.dataTransfer.files));
+    else addDropped(e.dataTransfer);
     setDragged(null);
     setOver(null);
   };
@@ -504,7 +522,7 @@ function Carousel({
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
-          onAdd(Array.from(e.dataTransfer.files));
+          addDropped(e.dataTransfer);
         }}
         className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl border-[3px] border-white bg-[#dedede] shadow-md"
       >
@@ -955,6 +973,116 @@ function FramePicker({
           ↓ Descargar con marco
         </button>
       )}
+    </div>
+  );
+}
+
+/** Buscar la imagen de una obra en internet (con el texto del copy) y ponerla en la ficha. */
+function ArtSearch({ query, onPick }: { query: string; onPick: (file: File) => void }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState(query);
+  const [results, setResults] = useState<{ title: string; url: string }[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const search = async (text: string) => {
+    setBusy("buscar");
+    setResults(null);
+    try {
+      const response = await fetch(`/api/obra?q=${encodeURIComponent(text)}`);
+      const answer = (await response.json()) as { results?: { title: string; url: string }[] };
+      setResults(answer.results ?? []);
+    } catch {
+      setResults([]);
+    }
+    setBusy(null);
+  };
+
+  const pick = async (url: string, title: string) => {
+    setBusy(url);
+    try {
+      onPick(await fetchWebImage(url, title.slice(0, 60)));
+      setOpen(false);
+    } catch (error) {
+      alert((error as Error).message);
+    }
+    setBusy(null);
+  };
+
+  if (!open)
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setOpen(true);
+          setQ(query);
+          if (query) search(query);
+        }}
+        className="text-[12px] text-graphite underline underline-offset-2 hover:text-ink"
+      >
+        🔎 Buscar la obra en internet
+      </button>
+    );
+
+  return (
+    <div className="rounded-2xl border border-black/10 bg-white/70 p-3">
+      <div className="flex gap-2">
+        <input
+          className={`${inputClass} py-1.5 text-[13px]`}
+          value={q}
+          placeholder="Artista, obra, año"
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            search(q);
+          }}
+        />
+        <button type="button" onClick={() => search(q)} className={buttonClass}>
+          Buscar
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className="px-1 text-graphite">
+          ×
+        </button>
+      </div>
+      {busy === "buscar" && <p className="mt-2 text-[12px] text-graphite">Buscando…</p>}
+      {results && results.length > 0 && (
+        <div className="mt-3 grid grid-cols-4 gap-2">
+          {results.map((r) => (
+            <button
+              key={r.url}
+              type="button"
+              onClick={() => pick(r.url, r.title)}
+              disabled={!!busy}
+              title={r.title}
+              className="relative aspect-[3/4] overflow-hidden rounded-lg bg-[#dedede] hover:ring-2 hover:ring-ink"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- imagen de Wikimedia */}
+              <img src={r.url} alt={r.title} className="h-full w-full object-cover" />
+              {busy === r.url && (
+                <span className="absolute inset-0 flex items-center justify-center bg-white/70 text-[11px]">
+                  Poniendo…
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+      {results && !results.length && (
+        <p className="mt-2 text-[12px] text-graphite">
+          No está en el archivo libre (pasa con obras con derechos de autor). Búscala en Google.
+        </p>
+      )}
+      <p className="mt-3 text-[12px] text-graphite">
+        <a
+          href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}`}
+          target="_blank"
+          rel="noreferrer"
+          className="font-medium text-ink underline underline-offset-2"
+        >
+          Buscar en Google Imágenes ↗
+        </a>{" "}
+        y arrastra la imagen que quieras a la foto de arriba.
+      </p>
     </div>
   );
 }
