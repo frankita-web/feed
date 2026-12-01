@@ -28,11 +28,16 @@ let again = false;
 // "Después" en el aviso de dos versiones: no se sincroniza hasta recargar la página.
 let paused = false;
 
+let firstSync: Promise<void> | null = null;
+
+/** Espera a que llegue lo último de internet (la primera sincronización al abrir la página). */
+export const afterFirstSync = () => firstSync ?? Promise.resolve();
+
 export function startSync() {
   if (started) return;
   started = true;
   setTimeout(firstPullDone, 6000); // sin conexión, que igual se pueda usar lo de este navegador
-  sync().finally(firstPullDone);
+  firstSync = sync().finally(firstPullDone);
   window.addEventListener("focus", () => sync());
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") sync();

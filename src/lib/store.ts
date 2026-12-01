@@ -498,6 +498,7 @@ function subscribe(listener: () => void) {
     import("./agenda").then(({ scheduleAgenda }) => scheduleAgenda(read()));
     rescued = import("./rescate").then(({ rescue }) => rescue()).catch(console.error);
     import("./sync").then(({ startSync }) => startSync()).catch(console.error);
+    import("./limpieza").then(({ cleanup }) => cleanup()).catch(console.error);
   }
   listeners.add(listener);
   const onStorage = (e: StorageEvent) => {
@@ -779,6 +780,13 @@ export function newScript(project: string, fields: Partial<Script> = {}): Script
     updatedAt: Date.now(),
     ...fields,
   };
+}
+
+/** Borra varias publicaciones de una vez (se deshace con ⌘Z). */
+export function deletePosts(ids: string[]) {
+  const s = read();
+  const out = new Set(ids);
+  write({ ...s, posts: s.posts.filter((p) => !out.has(p.id)) });
 }
 
 export function deletePost(id: string) {
