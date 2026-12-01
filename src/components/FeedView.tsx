@@ -21,7 +21,6 @@ import {
 } from "@/lib/store";
 import { perWeekOf, type BankItem, type Post, type Project, type Shoot } from "@/lib/types";
 import { BankPanel } from "./BankPanel";
-import { ShootTray } from "./ShootTray";
 import { FeedTile, feedPosts } from "./FeedTile";
 import { buttonClass, darkButtonClass } from "./Modal";
 import { Logo } from "./Logo";
@@ -299,7 +298,6 @@ export function FeedView({
   return (
     <div className="mx-auto max-w-6xl px-4 pt-10 pb-16 sm:px-8">
       <BankPanel project={project} bank={bank} posts={posts} onUse={(item) => fromBank(item)} />
-      <ShootTray project={project} posts={posts} shoots={shoots} />
       <div className="mx-auto max-w-xl">
         {missingPhotos > 0 && (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-ink px-4 py-3 text-[13px] text-white">
@@ -523,7 +521,7 @@ export function FeedView({
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-graphite">
             <Legend />
             <span>
-              Arrastra fotos desde tu compu o desde “Material de shoots” · suelta sobre un post para
+              Arrastra fotos desde tu compu o desde el banco · suelta sobre un post para
               ponerla ahí
             </span>
           </div>
