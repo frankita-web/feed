@@ -4,7 +4,15 @@ import { useRef, useState, type DragEvent } from "react";
 import { takeFromBank, useBank } from "@/lib/bank";
 import { FRAMES, downloadFramed, frameOf } from "@/lib/frames";
 import { notify } from "@/lib/toast";
-import { removeImage, storeFile, storeImage, useImageUrl } from "@/lib/images";
+import {
+  isMissing,
+  removeImage,
+  reportMissing,
+  storeFile,
+  storeImage,
+  useImageUrl,
+  useIsMissing,
+} from "@/lib/images";
 import { linkUrl, storeMedia } from "@/lib/media";
 import { deletePost, savePost, usedByShoots } from "@/lib/store";
 import {
@@ -122,10 +130,19 @@ export function PostDialog({
     if (!chosen.length) return;
     setUploading(chosen.length);
     try {
-      const added = await storeMedia(chosen, media.length > 0);
+      // Las fotos que se borraron de internet se reemplazan por las nuevas (se confirma que ya no
+      // están, por si solo fue un corte de conexión).
+      const gone = new Set<string>();
+      for (const id of media.filter(isMissing)) {
+        const check = await fetch(id, { method: "HEAD", cache: "no-store" }).catch(() => null);
+        if (check?.status === 404) gone.add(id);
+      }
+      const added = await storeMedia(chosen, media.some((id) => !gone.has(id)));
       const ids = [added.cover, ...added.slides].filter((id): id is string => !!id);
       setDraft((d) => {
-        const next = [d.image, ...(d.slides ?? [])].filter((id): id is string => !!id).concat(ids);
+        const next = [d.image, ...(d.slides ?? [])]
+          .filter((id): id is string => !!id && !gone.has(id))
+          .concat(ids);
         return {
           ...d,
           image: next[0] ?? null,
@@ -439,6 +456,7 @@ function Carousel({
   const total = media.length + videos.length;
   const video = view >= media.length ? videos[view - media.length] : undefined;
   const url = useImageUrl(video ? video.id : (media[view] ?? null));
+  const missingHere = useIsMissing(video ? null : media[view]);
   const pick = () => inputRef.current?.click();
 
   const captureFrame = async () => {
@@ -487,7 +505,12 @@ function Carousel({
           />
         ) : url ? (
           // eslint-disable-next-line @next/next/no-img-element -- blob: URL local
-          <img src={url} alt="" className="absolute inset-0 h-full w-full object-cover" />
+          <img
+            src={url}
+            alt=""
+            onError={() => reportMissing(url)}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
         ) : (
           <button
             type="button"
@@ -495,7 +518,11 @@ function Carousel({
             className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-[13px] text-graphite hover:text-ink"
           >
             <span className="text-2xl">+</span>
-            {uploading ? "Subiendo…" : "Sube o arrastra fotos o videos"}
+            {uploading
+              ? "Subiendo…"
+              : missingHere
+                ? "Esta foto se perdió: sube o arrastra la nueva y la reemplaza"
+                : "Sube o arrastra fotos o videos"}
           </button>
         )}
         {total > 1 && (
@@ -690,6 +717,7 @@ function Thumb({
   onDrop: (e: DragEvent) => void;
 }) {
   const url = useImageUrl(id);
+  const missing = useIsMissing(id);
   return (
     <button
       type="button"
@@ -710,7 +738,18 @@ function Thumb({
     >
       {url && (
         // eslint-disable-next-line @next/next/no-img-element -- blob: URL local
-        <img src={url} alt="" draggable={false} className="h-full w-full object-cover" />
+        <img
+          src={url}
+          alt=""
+          draggable={false}
+          onError={() => reportMissing(url)}
+          className="h-full w-full object-cover"
+        />
+      )}
+      {missing && (
+        <span className="absolute inset-0 flex items-center justify-center text-[9px] text-graphite">
+          Falta
+        </span>
       )}
       {cover && (
         <span className="absolute inset-x-0 bottom-0 bg-ink/70 text-center text-[8px] text-white">

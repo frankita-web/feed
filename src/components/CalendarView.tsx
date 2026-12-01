@@ -15,7 +15,7 @@ import {
   todayKey,
   weekdayOf,
 } from "@/lib/dates";
-import { useImageUrl } from "@/lib/images";
+import { reportMissing, useImageUrl } from "@/lib/images";
 import { newPost, saveNote, savePost } from "@/lib/store";
 import { STATUSES, STATUS_LABEL, type Post, type Project } from "@/lib/types";
 import { MonthAnalysis } from "./MonthAnalysis";
@@ -357,7 +357,12 @@ function WeekCard({
       <div className="relative aspect-[3/4] bg-[#dedede]">
         {url ? (
           // eslint-disable-next-line @next/next/no-img-element -- blob: URL local
-          <img src={url} alt="" className="absolute inset-0 h-full w-full object-cover" />
+          <img
+            src={url}
+            alt=""
+            onError={() => reportMissing(url)}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
         ) : (
           <span className="absolute inset-0 flex items-center justify-center p-2 text-center text-[11px] text-graphite">
             Sin portada
@@ -416,6 +421,7 @@ function PostChip({
           <img
             src={url}
             alt=""
+            onError={() => reportMissing(url)}
             className="mt-0.5 h-6 w-5 shrink-0 border-2 border-white object-cover shadow-sm"
           />
         ) : (

@@ -75,32 +75,32 @@ export async function readLocal(id: string) {
   return value ? toBlob(value) : null;
 }
 
-// Fotos guardadas en internet que no cargaron en esta página (ver «Reponer fotos»).
+// Fotos guardadas en internet que no cargaron (se borraron). Desde ese momento se tratan como
+// si no hubiera foto en toda la página, en vez de mostrar el "?" del navegador.
 const missing = new Set<string>();
-const missingListeners = new Set<() => void>();
 
 export function reportMissing(url: string) {
   if (missing.has(url)) return;
   missing.add(url);
-  missingListeners.forEach((l) => l());
+  notify();
+}
+
+/** Si esa foto no cargó. */
+export const isMissing = (id: string | null | undefined) => !!id && missing.has(id);
+
+export function useIsMissing(id: string | null | undefined) {
+  return useSyncExternalStore(subscribe, () => isMissing(id), () => false);
 }
 
 /** Cuántas fotos no cargaron en esta página. */
 export function useMissingCount() {
-  return useSyncExternalStore(
-    (listener) => {
-      missingListeners.add(listener);
-      return () => missingListeners.delete(listener);
-    },
-    () => missing.size,
-    () => 0,
-  );
+  return useSyncExternalStore(subscribe, () => missing.size, () => 0);
 }
 
 export function useImageUrl(id: string | null) {
   const url = useSyncExternalStore(
     subscribe,
-    () => (!id ? null : isStatic(id) ? id : (urls.get(id) ?? null)),
+    () => (!id || missing.has(id) ? null : isStatic(id) ? id : (urls.get(id) ?? null)),
     () => null,
   );
   useEffect(() => {
