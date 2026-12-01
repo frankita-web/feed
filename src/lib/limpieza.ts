@@ -1,7 +1,8 @@
 "use client";
 
 import { readLocal } from "./images";
-import { afterRescue, currentState, deletePosts } from "./store";
+import { CANCINO_PINNED } from "./seed";
+import { afterRescue, currentState, deletePosts, upsertPosts } from "./store";
 import { afterFirstSync, saveBackup } from "./sync";
 import { notify } from "./toast";
 import type { Post } from "./types";
@@ -56,7 +57,7 @@ async function withoutPhotos() {
 }
 
 // Pedido de Franca (1 dic 2026): en Cancino queda solo lo de noviembre 2026 en adelante, en el feed
-// y en el calendario. Lo nuevo sin fecha se queda; lo publicado sin fecha es de antes y se va.
+// y en el calendario. Lo que no tiene fecha se queda (por ejemplo «A base de plantas»).
 const CANCINO_DONE = "feed-planner:limpieza-cancino-nov";
 const FROM = "2026-11-01";
 
@@ -68,7 +69,8 @@ async function cancinoBeforeNovember() {
       (p) =>
         p.project === "cancino" &&
         (p.createdAt ?? 0) < BEFORE &&
-        (p.date ? p.date < FROM : p.status === "publicado"),
+        !!p.date &&
+        p.date < FROM,
     )
     .map((p) => p.id);
   const notes = Object.keys(s.notes ?? {}).filter((key) => {
@@ -88,9 +90,23 @@ async function cancinoBeforeNovember() {
   );
 }
 
+/**
+ * La primera versión de la limpieza de Cancino también sacaba lo publicado sin fecha, y con eso
+ * «A base de plantas», que Franca usa. Si ya se había sacado en este navegador, vuelve.
+ */
+function bringBackPlants() {
+  const key = "feed-planner:vuelve-a-base-de-plantas";
+  if (localStorage.getItem(key)) return;
+  localStorage.setItem(key, "1");
+  if (!localStorage.getItem(CANCINO_DONE)) return;
+  if (currentState().posts.some((p) => p.id === CANCINO_PINNED.id)) return;
+  upsertPosts([CANCINO_PINNED]);
+}
+
 export async function cleanup() {
   await afterFirstSync();
   await afterRescue();
   await withoutPhotos();
+  bringBackPlants();
   await cancinoBeforeNovember();
 }

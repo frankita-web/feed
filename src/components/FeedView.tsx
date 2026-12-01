@@ -57,6 +57,8 @@ export function FeedView({
   const all = feedPosts(posts, project.slug);
   const today = todayKey();
   const isPlanned = (p: Post) => p.status !== "publicado";
+  /** Lo nuevo se mueve; de lo publicado, solo lo que no tiene fecha (su lugar no sale de la fecha). */
+  const canMove = (p: Post) => !p.pinned && (isPlanned(p) || !p.date);
   const plannedLabel = (p: Post) =>
     !p.date
       ? "Nuevo · sin fecha"
@@ -90,6 +92,13 @@ export function FeedView({
    */
   const movePost = (from: Post, before?: Post) => {
     if (before?.id === from.id) return;
+    // Lo publicado sin fecha (por ejemplo «A base de plantas») se acomoda entre todo el feed.
+    if (!isPlanned(from)) {
+      const rest = all.filter((p) => p.id !== from.id && !p.pinned);
+      const at = before ? Math.max(0, rest.indexOf(before)) : 0;
+      upsertPosts(placeAt(rest, [from], at));
+      return;
+    }
     if (before && from.date && before.date) {
       upsertPosts([
         { ...from, date: before.date, time: before.time, order: undefined },
@@ -197,7 +206,7 @@ export function FeedView({
       linkDeliverableToPost(shootId, itemId, post.id);
       return;
     }
-    const from = planned.find((p) => p.id === data);
+    const from = all.find((p) => p.id === data && canMove(p));
     if (from) movePost(from, before);
   };
 
@@ -254,7 +263,7 @@ export function FeedView({
       <div className="grid grid-cols-3 gap-[2px]">
         {(showAll ? list : list.slice(0, LIMIT)).map((post) => {
           // Solo lo nuevo, en "Con lo nuevo", se mueve y se edita.
-          const movable = column === "nuevo" && isPlanned(post) && !post.pinned;
+          const movable = column === "nuevo" && canMove(post);
           const isNew = column === "nuevo" && isPlanned(post);
           return (
             <div
@@ -314,7 +323,7 @@ export function FeedView({
                 >
                   ✎ Editar
                 </button>
-                {movable && (
+                {movable && isPlanned(post) && (
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
