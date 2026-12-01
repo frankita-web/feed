@@ -135,15 +135,20 @@ export function PostDialog({
       // están, por si solo fue un corte de conexión).
       const gone = new Set<string>();
       for (const id of media.filter(isMissing)) {
+        if (!id.startsWith("/api/media/")) {
+          gone.add(id); // imagen de otra página que ya no carga
+          continue;
+        }
         const check = await fetch(id, { method: "HEAD", cache: "no-store" }).catch(() => null);
-        if (check?.status === 404) gone.add(id);
+        if (check && !check.ok) gone.add(id);
       }
       const added = await storeMedia(chosen, media.some((id) => !gone.has(id)));
       const ids = [added.cover, ...added.slides].filter((id): id is string => !!id);
       setDraft((d) => {
-        const next = [d.image, ...(d.slides ?? [])]
-          .filter((id): id is string => !!id && !gone.has(id))
-          .concat(ids);
+        const kept = [d.image, ...(d.slides ?? [])].filter((id): id is string => !!id && !gone.has(id));
+        // Si la portada se perdió (o no había), la foto que se sube pasa a ser la portada.
+        const coverLost = !d.image || gone.has(d.image);
+        const next = coverLost ? [...ids, ...kept] : [...kept, ...ids];
         return {
           ...d,
           image: next[0] ?? null,
