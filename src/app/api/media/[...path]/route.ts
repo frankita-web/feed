@@ -1,4 +1,4 @@
-import { del, get } from "@vercel/blob";
+import { get } from "@vercel/blob";
 import { NextResponse, type NextRequest } from "next/server";
 
 type Context = { params: Promise<{ path: string[] }> };
@@ -41,9 +41,4 @@ export async function GET(request: NextRequest, context: Context) {
   });
 }
 
-export async function DELETE(_request: NextRequest, context: Context) {
-  const path = await mediaPath(context);
-  if (!path) return new NextResponse("No encontrado", { status: 404 });
-  await del(path);
-  return NextResponse.json({ ok: true });
-}
+// Sin DELETE a propósito: las fotos guardadas en internet no se borran (ver removeImage en images.ts).

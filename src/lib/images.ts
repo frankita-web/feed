@@ -62,7 +62,6 @@ function load(id: string) {
 // Las imágenes del sitio (public/), las guardadas en internet (/api/media/…) y las de otra página
 // (una referencia de Pinterest, por ejemplo) se usan por su dirección.
 const isStatic = (id: string) => id.startsWith("/") || /^https?:\/\//.test(id);
-const isRemote = (id: string) => id.startsWith("/api/media/");
 
 /** Archivo guardado solo en este navegador. */
 export const isLocal = (id: string) => !isStatic(id);
@@ -108,11 +107,12 @@ export async function storeFile(file: File): Promise<string> {
   return put(file);
 }
 
+/**
+ * Libera una copia guardada solo en este navegador. Lo que ya está en internet nunca se borra: la
+ * misma foto puede estar en el banco y en el feed a la vez, en otro computador, en un respaldo o
+ * volver con «deshacer», y borrarla dejaba esas publicaciones sin foto.
+ */
 export async function removeImage(id: string) {
-  if (isRemote(id)) {
-    await fetch(id, { method: "DELETE" });
-    return;
-  }
   if (isStatic(id)) return;
   await run("readwrite", (s) => s.delete(id));
   urls.delete(id);

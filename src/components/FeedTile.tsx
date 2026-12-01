@@ -1,13 +1,23 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useImageUrl } from "@/lib/images";
 import { feedRank } from "@/lib/feed-order";
 import { frameBoxStyle, frameImageStyle, frameOf, type Frame } from "@/lib/frames";
 import type { Post } from "@/lib/types";
 
 /** La foto entera sobre el fondo del marco, con su margen. */
-export function FramedImage({ src, alt, frame }: { src: string; alt: string; frame: Frame }) {
+export function FramedImage({
+  src,
+  alt,
+  frame,
+  onError,
+}: {
+  src: string;
+  alt: string;
+  frame: Frame;
+  onError?: () => void;
+}) {
   return (
     <div className="absolute inset-0 flex items-center justify-center" style={frameBoxStyle(frame)}>
       {/* eslint-disable-next-line @next/next/no-img-element -- blob: URL local */}
@@ -15,6 +25,7 @@ export function FramedImage({ src, alt, frame }: { src: string; alt: string; fra
         draggable={false}
         src={src}
         alt={alt}
+        onError={onError}
         className={frame.fill ? "h-full w-full object-cover object-top" : "max-h-full max-w-full object-contain"}
         style={frameImageStyle(frame)}
       />
@@ -51,7 +62,11 @@ function FormatIcon({ format, color }: { format: Post["format"]; color: string }
  * borde punteado y etiqueta negra, para distinguirlo de lo ya subido.
  */
 export function FeedTile({ post, planned }: { post: Post; planned?: string }) {
-  const url = useImageUrl(post.image);
+  const stored = useImageUrl(post.image);
+  // Si la foto no carga (por ejemplo, se borró de internet), se muestra el título en vez del "?".
+  const [broken, setBroken] = useState<string | null>(null);
+  const missing = !!stored && stored === broken;
+  const url = missing ? null : stored;
   const video = post.files?.find((f) => f.type.startsWith("video/"));
   const videoUrl = useImageUrl(video?.id ?? null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -70,12 +85,13 @@ export function FeedTile({ post, planned }: { post: Post; planned?: string }) {
       }}
     >
       {url && frame ? (
-        <FramedImage src={url} alt={post.title} frame={frame} />
+        <FramedImage src={url} alt={post.title} frame={frame} onError={() => setBroken(url)} />
       ) : url ? (
         // eslint-disable-next-line @next/next/no-img-element -- blob: URL local
         <img draggable={false}
           src={url}
           alt={post.title}
+          onError={() => setBroken(url)}
           className="absolute inset-0 h-full w-full object-cover object-top"
         />
       ) : (
@@ -83,7 +99,11 @@ export function FeedTile({ post, planned }: { post: Post; planned?: string }) {
           <span className="text-[15px] leading-tight font-semibold tracking-[-0.02em]">
             {post.title || "sin título"}
           </span>
-          {planned && <span className="text-[11px] text-graphite">{post.format}</span>}
+          {missing ? (
+            <span className="text-[11px] text-graphite">Falta la foto: vuelve a subirla</span>
+          ) : (
+            planned && <span className="text-[11px] text-graphite">{post.format}</span>
+          )}
         </div>
       )}
       {videoUrl && (
