@@ -180,6 +180,15 @@ export async function takeFromBank(id: string) {
   });
 }
 
+/** Saca varios items del banco de una vez (los de este navegador y los de internet). */
+export async function forgetBankItems(ids: string[]) {
+  const out = new Set(ids);
+  for (const item of localBank()) if (out.has(item.id)) removeFromBank(item.id);
+  update({ items: snapshot.items.filter((x) => !out.has(x.id)), moving: localBank().length });
+  const remote = ids.filter((id) => !localBank().some((x) => x.id === id));
+  if (remote.length) update({ items: await post({ remove: remote }), loaded: true });
+}
+
 /** Borra el item y sus archivos. */
 export async function deleteBankItem(item: BankItem) {
   removeFromBank(item.id);
