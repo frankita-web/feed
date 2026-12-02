@@ -2,7 +2,7 @@
 
 import { readLocal } from "./images";
 import { CANCINO_PINNED } from "./seed";
-import { afterRescue, currentState, deletePosts, localBank, upsertPosts } from "./store";
+import { afterRescue, clearProject, currentState, deletePosts, localBank, upsertPosts } from "./store";
 import { afterFirstSync, saveBackup } from "./sync";
 import { notify } from "./toast";
 import type { BankItem, Post } from "./types";
@@ -127,11 +127,38 @@ async function crissisEmptyBank() {
   notify(`Se borraron ${empty.length} fotos vacías del banco de Crissis.`, "ok", "limpieza-banco");
 }
 
+// Pedido de Franca (2 dic 2026): borrar todo lo de Crissis para empezar de nuevo. Solo lo creado
+// antes del pedido, así lo nuevo que suba nunca se borra. Los ajustes del cliente se quedan.
+const CRISSIS_ALL_DONE = "feed-planner:crissis-desde-cero";
+const CRISSIS_BEFORE = Date.UTC(2026, 11, 2, 18, 30); // 2 dic 2026, 12:30 en Ciudad de México
+
+async function crissisFromScratch() {
+  if (localStorage.getItem(CRISSIS_ALL_DONE)) return;
+  const { forgetBankItems } = await import("./bank");
+  const response = await fetch("/api/banco", { cache: "no-store" }).catch(() => null);
+  if (!response?.ok) return; // sin conexión: se intenta la próxima vez
+  const { items } = (await response.json()) as { items: BankItem[] };
+  const remote = items
+    .filter((item) => item.project === "crissis" && item.createdAt < CRISSIS_BEFORE)
+    .map((item) => item.id);
+  await saveBackup("antes de borrar todo lo de Crissis");
+  const count = clearProject("crissis", CRISSIS_BEFORE);
+  if (remote.length) await forgetBankItems(remote);
+  localStorage.setItem(CRISSIS_ALL_DONE, new Date().toISOString());
+  if (count + remote.length)
+    notify(
+      "Crissis quedó vacío para empezar de nuevo: feed, calendario, banco, ideas y shoots. Sus colores, tono y ajustes se quedan. Quedó una copia guardada.",
+      "ok",
+      "crissis-desde-cero",
+    );
+}
+
 export async function cleanup() {
   await afterFirstSync();
   await afterRescue();
   await withoutPhotos();
   bringBackPlants();
   await cancinoBeforeNovember();
+  await crissisFromScratch();
   await crissisEmptyBank();
 }

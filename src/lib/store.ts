@@ -782,6 +782,37 @@ export function newScript(project: string, fields: Partial<Script> = {}): Script
   };
 }
 
+/**
+ * Borra todo el contenido de un cliente creado antes de `before` (posts, ideas, shoots, guiones,
+ * notas y lo del banco que está en este navegador). Sus ajustes (nombre, colores, tono, menú,
+ * drinks, estadísticas) se quedan. Devuelve cuántas cosas sacó.
+ */
+export function clearProject(slug: string, before: number) {
+  const s = read();
+  const old = (x: { project: string; createdAt: number }) => x.project === slug && x.createdAt < before;
+  const notes = Object.fromEntries(
+    Object.entries(s.notes ?? {}).filter(([key]) => !key.startsWith(`${slug}:`)),
+  );
+  const next: State = {
+    ...s,
+    posts: s.posts.filter((x) => !old(x)),
+    ideas: s.ideas?.filter((x) => !old(x)),
+    shoots: s.shoots?.filter((x) => !old(x)),
+    scripts: s.scripts?.filter((x) => !old(x)),
+    bank: s.bank?.filter((x) => !old(x)),
+    notes,
+  };
+  const count =
+    s.posts.length - next.posts.length +
+    (s.ideas?.length ?? 0) - (next.ideas?.length ?? 0) +
+    (s.shoots?.length ?? 0) - (next.shoots?.length ?? 0) +
+    (s.scripts?.length ?? 0) - (next.scripts?.length ?? 0) +
+    (s.bank?.length ?? 0) - (next.bank?.length ?? 0) +
+    Object.keys(s.notes ?? {}).length - Object.keys(notes).length;
+  if (count) write(next);
+  return count;
+}
+
 /** Borra varias publicaciones (y notas del calendario) de una vez (se deshace con ⌘Z). */
 export function deletePosts(ids: string[], noteKeys: string[] = []) {
   const s = read();
