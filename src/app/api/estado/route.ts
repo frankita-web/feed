@@ -50,6 +50,19 @@ export async function GET() {
  * 409 con lo que hay, en vez de pisarlo. Con `force`, reemplaza, pero respalda lo anterior.
  */
 export async function PUT(request: Request) {
+  try {
+    return await save(request);
+  } catch (error) {
+    // Que se sepa qué pasó (por ejemplo, almacenamiento suspendido) en vez de un error en blanco.
+    console.error("estado PUT", error);
+    return NextResponse.json(
+      { error: error instanceof Error ? `${error.name}: ${error.message}` : String(error) },
+      { status: 500 },
+    );
+  }
+}
+
+async function save(request: Request) {
   const { state, baseRev, force } = (await request.json()) as {
     state?: State;
     baseRev: number | null;

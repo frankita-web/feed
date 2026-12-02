@@ -42,15 +42,14 @@ export function startSync() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") sync();
   });
-  setInterval(() => {
-    if (document.visibilityState === "visible") sync();
-  }, 60_000);
+  // Sin revisar cada minuto: cada lectura y cada guardado cuentan en el límite mensual del
+  // almacenamiento de Vercel, y pasarse lo suspendió (dic 2026). Se revisa al volver a la página.
 }
 
 /** Después de un cambio: espera un momento por si vienen más y lo sube. */
 export function scheduleSync() {
   clearTimeout(timer);
-  timer = setTimeout(sync, 1500);
+  timer = setTimeout(sync, 8000); // junta varios cambios en un solo guardado
 }
 
 function sync(): Promise<void> {
@@ -60,18 +59,22 @@ function sync(): Promise<void> {
     return running;
   }
   running = (async () => {
+    let failed = false;
     try {
       // Con varias pestañas abiertas, solo una a la vez.
       if (navigator.locks) await navigator.locks.request("feed-estado", step);
       else await step();
+      offline(null);
     } catch (error) {
       console.error("sync", error);
+      failed = true;
+      offline((error as Error).message);
     } finally {
       running = null;
-      if (again) {
+      if (again && !failed) {
         again = false;
         sync();
-      } else afterRescue().then(moveFiles);
+      } else if (!failed) afterRescue().then(moveFiles);
     }
   })();
   return running;
@@ -80,7 +83,7 @@ function sync(): Promise<void> {
 async function step() {
   const response = await fetch("/api/estado", { cache: "no-store" });
   if (response.status === 401) return; // sin clave: la página ya manda a escribirla
-  if (!response.ok) throw new Error(`estado: ${response.status}`);
+  if (!response.ok) throw new Error(await reasonOf(response));
   const { saved } = (await response.json()) as { saved: Saved | null };
   const meta = syncMeta();
   const local = currentState();
@@ -123,7 +126,7 @@ async function push(state: State, baseRev: number | null, force = false) {
     again = true;
     return;
   }
-  if (!response.ok) throw new Error(`estado: ${response.status}`);
+  if (!response.ok) throw new Error(await reasonOf(response));
   const { rev } = (await response.json()) as { rev: number };
   // Si hubo cambios mientras se subía, quedan pendientes para la próxima.
   const changedMeanwhile = currentState() !== state;
@@ -143,9 +146,43 @@ export async function saveBackup(reason: string) {
       body: JSON.stringify({ state: shared(currentState()), reason }),
     });
     if (!response.ok) throw new Error(`respaldo: ${response.status}`);
+    return true;
   } catch (error) {
     console.error(error);
+    return false;
   }
+}
+
+async function reasonOf(response: Response) {
+  const answer = (await response.json().catch(() => null)) as { error?: string } | null;
+  return `estado ${response.status}${answer?.error ? `: ${answer.error}` : ""}`;
+}
+
+/**
+ * Aviso fijo mientras internet no guarda: lo de Franca queda en este navegador y no tiene que
+ * borrar los datos de Safari. `null` lo quita.
+ */
+function offline(reason: string | null) {
+  const id = "sync-offline";
+  let box = document.getElementById(id);
+  if (!reason) {
+    box?.remove();
+    return;
+  }
+  if (!box) {
+    box = document.createElement("div");
+    box.id = id;
+    box.setAttribute("role", "alert");
+    box.style.cssText =
+      "position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:9999;max-width:min(620px,92vw);" +
+      "background:#b42318;color:#fff;padding:12px 16px;border-radius:16px;font-size:13px;line-height:1.4;" +
+      "box-shadow:0 8px 24px rgba(0,0,0,.25)";
+    document.body.append(box);
+  }
+  const suspended = /suspend/i.test(reason);
+  box.textContent = suspended
+    ? "Vercel suspendió el almacenamiento: nada se está guardando en internet. Tus cambios están guardados solo en este navegador: no borres los datos de Safari."
+    : `No se pudo guardar en internet (${reason}). Tus cambios siguen en este navegador y se reintentan solos.`;
 }
 
 async function backup(state: State) {

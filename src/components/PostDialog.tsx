@@ -133,21 +133,20 @@ export function PostDialog({
     try {
       // Las fotos que se borraron de internet se reemplazan por las nuevas (se confirma que ya no
       // están, por si solo fue un corte de conexión).
+      // Solo se quita lo que internet dice que ya no existe (404). Si el almacenamiento está
+      // bloqueado, las fotos siguen ahí y vuelven cuando se desbloquee: no se sueltan.
       const gone = new Set<string>();
       for (const id of media.filter(isMissing)) {
-        if (!id.startsWith("/api/media/")) {
-          gone.add(id); // imagen de otra página que ya no carga
-          continue;
-        }
+        if (!id.startsWith("/api/media/")) continue;
         const check = await fetch(id, { method: "HEAD", cache: "no-store" }).catch(() => null);
-        if (check && !check.ok) gone.add(id);
+        if (check?.status === 404) gone.add(id);
       }
-      const added = await storeMedia(chosen, media.some((id) => !gone.has(id)));
+      const added = await storeMedia(chosen, media.some((id) => !gone.has(id) && !isMissing(id)));
       const ids = [added.cover, ...added.slides].filter((id): id is string => !!id);
       setDraft((d) => {
         const kept = [d.image, ...(d.slides ?? [])].filter((id): id is string => !!id && !gone.has(id));
-        // Si la portada se perdió (o no había), la foto que se sube pasa a ser la portada.
-        const coverLost = !d.image || gone.has(d.image);
+        // Si la portada no se ve (o no había), la foto que se sube pasa a ser la portada.
+        const coverLost = !d.image || isMissing(d.image);
         const next = coverLost ? [...ids, ...kept] : [...kept, ...ids];
         return {
           ...d,

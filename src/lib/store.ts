@@ -496,7 +496,14 @@ function subscribe(listener: () => void) {
   if (!rescueStarted) {
     rescueStarted = true;
     import("./agenda").then(({ scheduleAgenda }) => scheduleAgenda(read()));
-    rescued = import("./rescate").then(({ rescue }) => rescue()).catch(console.error);
+    // El rescate revisa cada archivo en internet: una vez al día basta (cada revisión cuenta en el
+    // límite mensual del almacenamiento).
+    const RESCUE = "feed-planner:rescate";
+    const today = new Date().toISOString().slice(0, 10);
+    if (localStorage.getItem(RESCUE) !== today) {
+      localStorage.setItem(RESCUE, today);
+      rescued = import("./rescate").then(({ rescue }) => rescue()).catch(console.error);
+    }
     import("./sync").then(({ startSync }) => startSync()).catch(console.error);
     import("./limpieza").then(({ cleanup }) => cleanup()).catch(console.error);
   }

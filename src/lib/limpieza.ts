@@ -43,14 +43,14 @@ async function withoutPhotos() {
   for (const post of candidates) if (!(await hasPhoto(post))) out.push(post);
   localStorage.setItem(DONE, new Date().toISOString());
   if (!out.length) return;
-  await saveBackup("antes de borrar los posts sin foto de Issi y Crissis");
+  const saved = await saveBackup("antes de borrar los posts sin foto de Issi y Crissis");
   // Por si algo cambió mientras se revisaba: solo los que siguen igual.
   const now = new Map(currentState().posts.map((p) => [p.id, p]));
   const ids = out.filter((p) => now.get(p.id) === p).map((p) => p.id);
   if (!ids.length) return;
   deletePosts(ids);
   notify(
-    `Se borraron ${ids.length} posts sin foto de Issi y Crissis (feed y calendario). Cancino no se tocó. Quedó una copia guardada.`,
+    `Se borraron ${ids.length} posts sin foto de Issi y Crissis (feed y calendario). Cancino no se tocó.${saved ? " Quedó una copia guardada." : ""}`,
     "ok",
     "limpieza",
   );
@@ -79,12 +79,12 @@ async function cancinoBeforeNovember() {
   });
   localStorage.setItem(CANCINO_DONE, new Date().toISOString());
   if (!ids.length && !notes.length) return;
-  await saveBackup("antes de dejar Cancino desde noviembre");
+  const saved = await saveBackup("antes de dejar Cancino desde noviembre");
   deletePosts(ids, notes);
   notify(
     `Cancino: quedó solo lo de noviembre en adelante (se sacaron ${ids.length} posts anteriores${
       notes.length ? ` y ${notes.length} notas del calendario` : ""
-    }). Quedó una copia guardada.`,
+    }).${saved ? " Quedó una copia guardada." : ""}`,
     "ok",
     "limpieza-cancino",
   );
@@ -123,7 +123,7 @@ async function crissisEmptyBank() {
   }
   localStorage.setItem(CRISSIS_BANK_DONE, new Date().toISOString());
   if (!empty.length) return;
-  await forgetBankItems([...new Set(empty)]);
+  await forgetBankItems([...new Set(empty)]).catch(console.error);
   notify(`Se borraron ${empty.length} fotos vacías del banco de Crissis.`, "ok", "limpieza-banco");
 }
 
@@ -134,23 +134,33 @@ const CRISSIS_BEFORE = Date.UTC(2026, 11, 2, 18, 30); // 2 dic 2026, 12:30 en Ci
 
 async function crissisFromScratch() {
   if (localStorage.getItem(CRISSIS_ALL_DONE)) return;
-  const { forgetBankItems } = await import("./bank");
-  const response = await fetch("/api/banco", { cache: "no-store" }).catch(() => null);
-  if (!response?.ok) return; // sin conexión: se intenta la próxima vez
-  const { items } = (await response.json()) as { items: BankItem[] };
-  const remote = items
-    .filter((item) => item.project === "crissis" && item.createdAt < CRISSIS_BEFORE)
-    .map((item) => item.id);
-  await saveBackup("antes de borrar todo lo de Crissis");
-  const count = clearProject("crissis", CRISSIS_BEFORE);
-  if (remote.length) await forgetBankItems(remote);
-  localStorage.setItem(CRISSIS_ALL_DONE, new Date().toISOString());
-  if (count + remote.length)
-    notify(
-      "Crissis quedó vacío para empezar de nuevo: feed, calendario, banco, ideas y shoots. Sus colores, tono y ajustes se quedan. Quedó una copia guardada.",
-      "ok",
-      "crissis-desde-cero",
-    );
+  // Lo de este navegador se borra siempre (aunque internet no responda).
+  if (!localStorage.getItem(`${CRISSIS_ALL_DONE}:local`)) {
+    const saved = await saveBackup("antes de borrar todo lo de Crissis");
+    const count = clearProject("crissis", CRISSIS_BEFORE);
+    localStorage.setItem(`${CRISSIS_ALL_DONE}:local`, new Date().toISOString());
+    if (count)
+      notify(
+        "Crissis quedó vacío para empezar de nuevo: feed, calendario, banco, ideas y shoots. Sus colores, tono y ajustes se quedan." +
+          (saved ? " Quedó una copia guardada." : ""),
+        "ok",
+        "crissis-desde-cero",
+      );
+  }
+  // Lo del banco que está en internet: si el almacenamiento no responde, se intenta la próxima vez.
+  try {
+    const { forgetBankItems } = await import("./bank");
+    const response = await fetch("/api/banco", { cache: "no-store" });
+    if (!response.ok) return;
+    const { items } = (await response.json()) as { items: BankItem[] };
+    const remote = items
+      .filter((item) => item.project === "crissis" && item.createdAt < CRISSIS_BEFORE)
+      .map((item) => item.id);
+    if (remote.length) await forgetBankItems(remote);
+    localStorage.setItem(CRISSIS_ALL_DONE, new Date().toISOString());
+  } catch (error) {
+    console.error(error);
+  }
 }
 
 export async function cleanup() {
