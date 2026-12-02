@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { BANK_LIMIT, deleteBankItem, useBank } from "@/lib/bank";
 import { shortDate } from "@/lib/dates";
-import { useImageUrl } from "@/lib/images";
+import { reportMissing, useImageUrl } from "@/lib/images";
 import { storeMedia } from "@/lib/media";
 import { organizeInFeed } from "@/lib/organize";
 import { notify } from "@/lib/toast";
@@ -265,7 +265,13 @@ function BankTile({
     >
       {url && (
         // eslint-disable-next-line @next/next/no-img-element -- archivo local
-        <img draggable={false} src={url} alt={item.name} className="absolute inset-0 h-full w-full object-cover" />
+        <img
+          draggable={false}
+          src={url}
+          alt={item.name}
+          onError={() => reportMissing(url)}
+          className="absolute inset-0 h-full w-full object-cover"
+        />
       )}
       {video && (
         <span className="absolute top-1.5 left-1.5 rounded-full bg-ink/70 px-1.5 text-[10px] text-white">

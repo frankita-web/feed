@@ -42,7 +42,10 @@ async function call(init?: RequestInit) {
   const response = await fetch("/api/banco", { cache: "no-store", ...init });
   if (response.status === 401)
     location.href = `/entrar?volver=${encodeURIComponent(location.pathname)}`;
-  if (!response.ok) throw new Error(`banco: ${response.status}`);
+  if (!response.ok) {
+    const answer = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(`banco: ${response.status}${answer?.error ? ` (${answer.error})` : ""}`);
+  }
   return ((await response.json()) as { items: BankItem[] }).items;
 }
 

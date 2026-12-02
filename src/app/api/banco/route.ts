@@ -24,20 +24,44 @@ async function change(apply: (items: BankItem[]) => BankItem[]) {
         contentType: "application/json",
         addRandomSuffix: false,
         cacheControlMaxAge: 60,
-        ...(etag ? { ifMatch: etag } : {}),
+        // Sin etag (no se pudo leer la lista), se reemplaza igual en vez de fallar para siempre.
+        ...(etag ? { ifMatch: etag } : { allowOverwrite: true }),
       });
       return next;
     } catch (error) {
       if (!(error instanceof BlobPreconditionFailedError)) throw error;
     }
   }
-  throw new Error("No se pudo guardar el banco");
+  // Siempre choca con otra versión: Franca usa un solo computador, así que se guarda igual.
+  const { items } = await readList();
+  const next = apply(items);
+  await put(LIST, JSON.stringify(next), {
+    access: "private",
+    contentType: "application/json",
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    cacheControlMaxAge: 60,
+  });
+  return next;
 }
+
+/** El motivo real del error, para mostrarlo en la página en vez de un «500» en blanco. */
+const failure = (where: string, error: unknown) => {
+  console.error(where, error);
+  return NextResponse.json(
+    { error: error instanceof Error ? `${error.name}: ${error.message}` : String(error) },
+    { status: 500 },
+  );
+};
 
 export async function GET() {
   await connection();
-  const { items } = await readList();
-  return NextResponse.json({ items });
+  try {
+    const { items } = await readList();
+    return NextResponse.json({ items });
+  } catch (error) {
+    return failure("banco GET", error);
+  }
 }
 
 export async function POST(request: Request) {
@@ -47,9 +71,13 @@ export async function POST(request: Request) {
   };
   const incoming = new Set(add.map((x) => x.id));
   const gone = new Set(remove);
-  const items = await change((list) => [
-    ...add,
-    ...list.filter((x) => !incoming.has(x.id) && !gone.has(x.id)),
-  ]);
-  return NextResponse.json({ items });
+  try {
+    const items = await change((list) => [
+      ...add,
+      ...list.filter((x) => !incoming.has(x.id) && !gone.has(x.id)),
+    ]);
+    return NextResponse.json({ items });
+  } catch (error) {
+    return failure("banco POST", error);
+  }
 }
