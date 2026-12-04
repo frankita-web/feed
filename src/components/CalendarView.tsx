@@ -95,7 +95,10 @@ export function CalendarView({
       ? "border-dashed border-ink bg-white/80"
       : key === today
         ? "border-ink bg-white/70"
-        : "border-white/60 bg-white/45";
+        : key < today
+          ? // Los días que ya pasaron, atenuados (siguen funcionando igual).
+            "border-white/40 bg-white/20 opacity-60 hover:opacity-100"
+          : "border-white/60 bg-white/45";
 
   const weekEnd = addDays(weekStart, 6);
 

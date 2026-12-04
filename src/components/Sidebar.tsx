@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { Logo } from "./Logo";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { weekRange } from "@/lib/dates";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Post, Project } from "@/lib/types";
 import { ProjectDialog } from "./ProjectDialog";
 
@@ -156,40 +155,23 @@ const itemClass = (active: boolean) =>
       : "text-ink/75 hover:bg-black/[0.04] hover:text-ink"
   }`;
 
-/** Menú lateral claro: proyecto actual, sus secciones y la lista de clientes. */
+/** Menú lateral claro: Inicio, la lista de clientes y las secciones del cliente abierto. */
 export function Sidebar({
   projects,
   project,
-  posts,
   tab,
   onSettings,
 }: {
   projects: Project[];
   project: Project;
-  posts: Post[];
+  /** Ya no se usa (era para el contador del calendario); se deja para no tocar a quien lo pasa. */
+  posts?: Post[];
   tab: Tab;
   onSettings: () => void;
 }) {
   const [collapsed, toggleCollapsed] = useCollapsed();
   const [creating, setCreating] = useState(false);
-  const [switcher, setSwitcher] = useState(false);
-  const switcherRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!switcher) return;
-    const close = (e: MouseEvent) => {
-      if (!switcherRef.current?.contains(e.target as Node)) setSwitcher(false);
-    };
-    window.addEventListener("mousedown", close);
-    return () => window.removeEventListener("mousedown", close);
-  }, [switcher]);
-
-  const [from, to] = weekRange();
-  const pending = (p: Post) => p.status !== "publicado";
-  const thisWeek = posts.filter((p) => p.date && p.date >= from && p.date <= to && pending(p));
-
   const tabs = tabsFor(project);
-  const badges: Partial<Record<Tab, number>> = { calendario: thisWeek.length || undefined };
 
   return (
     <>
@@ -199,57 +181,12 @@ export function Sidebar({
           collapsed ? "w-[68px]" : "w-[244px]"
         }`}
       >
+        {/* Inicio (general) arriba; después los clientes y las secciones del cliente abierto */}
         <div className="flex items-center gap-1">
-          <div ref={switcherRef} className="relative min-w-0 flex-1">
-            <button
-              onClick={() => setSwitcher((v) => !v)}
-              className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 hover:bg-black/[0.04]"
-              aria-haspopup="menu"
-              aria-expanded={switcher}
-            >
-              <ClientTile project={project} size="h-8 w-8" />
-              {!collapsed && (
-                <>
-                  <span className="truncate text-[15px] font-semibold tracking-[-0.01em]">
-                    {project.name}
-                  </span>
-                  <span className="text-[11px] text-graphite">⌄</span>
-                </>
-              )}
-            </button>
-            {switcher && (
-              <div
-                role="menu"
-                className="silver absolute top-full left-0 z-40 mt-1 w-56 rounded-2xl p-1.5"
-              >
-                {projects.map((p) => (
-                  <Link
-                    key={p.slug}
-                    href={tabHref(p.slug, sameTab(p, tab))}
-                    onClick={() => setSwitcher(false)}
-                    className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-[14px] hover:bg-black/[0.05]"
-                  >
-                    <ClientTile project={p} />
-                    <span className="flex-1">{p.name}</span>
-                    {p.slug === project.slug && <span className="text-[12px]">✓</span>}
-                  </Link>
-                ))}
-                <div className="my-1 border-t border-black/10" />
-                <button
-                  onClick={() => {
-                    setSwitcher(false);
-                    setCreating(true);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-[14px] text-graphite hover:bg-black/[0.05] hover:text-ink"
-                >
-                  <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-dashed border-black/20">
-                    +
-                  </span>
-                  Nuevo proyecto
-                </button>
-              </div>
-            )}
-          </div>
+          <Link href="/" className={`${itemClass(false)} min-w-0 flex-1`} title="Inicio">
+            {TAB_ICON.inicio}
+            {!collapsed && "Inicio"}
+          </Link>
           {!collapsed && (
             <button
               onClick={toggleCollapsed}
@@ -265,38 +202,7 @@ export function Sidebar({
           )}
         </div>
 
-        <nav className="mt-6 space-y-0.5">
-          <Link href="/" className={itemClass(false)} title="Inicio">
-            {TAB_ICON.inicio}
-            {!collapsed && "Inicio"}
-          </Link>
-          {tabs.map((t) => (
-            <Link
-              key={t}
-              href={tabHref(project.slug, t)}
-              className={itemClass(tab === t)}
-              title={TAB_LABEL[t]}
-            >
-              {TAB_ICON[t]}
-              {!collapsed && (
-                <>
-                  <span className="flex-1">{TAB_LABEL[t]}</span>
-                  {badges[t] && (
-                    <span className="rounded-md bg-black/[0.06] px-1.5 text-[11px] text-graphite">
-                      {badges[t]}
-                    </span>
-                  )}
-                </>
-              )}
-            </Link>
-          ))}
-          <button onClick={onSettings} className={`${itemClass(false)} w-full`} title="Ajustes">
-            {TAB_ICON.ajustes}
-            {!collapsed && "Ajustes"}
-          </button>
-        </nav>
-
-        <p className={`mt-7 mb-1.5 px-3 text-[12px] text-graphite ${collapsed ? "sr-only" : ""}`}>
+        <p className={`mt-6 mb-1.5 px-3 text-[12px] text-graphite ${collapsed ? "sr-only" : ""}`}>
           Clientes
         </p>
         <nav className="space-y-0.5">
@@ -308,14 +214,46 @@ export function Sidebar({
               title={p.name}
             >
               <ClientTile project={p} size="h-6 w-6" />
-              {!collapsed && (
-                <span className="min-w-0 truncate">{p.instagram ? `@${p.instagram}` : p.name}</span>
-              )}
+              {!collapsed && <span className="min-w-0 truncate">{p.name}</span>}
             </Link>
           ))}
+          <button
+            onClick={() => setCreating(true)}
+            className={`${itemClass(false)} w-full text-graphite`}
+            title="Nuevo proyecto"
+          >
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-dashed border-black/25 text-[13px]">
+              +
+            </span>
+            {!collapsed && "Nuevo proyecto"}
+          </button>
         </nav>
 
-        <div className="mt-auto">
+        <div className="mt-6 border-t border-black/[0.06] pt-4">
+          <p className={`mb-1.5 px-3 text-[12px] text-graphite ${collapsed ? "sr-only" : ""}`}>
+            {project.name}
+          </p>
+          <nav className="space-y-0.5">
+            {tabs.map((t) => (
+              <Link
+                key={t}
+                href={tabHref(project.slug, t)}
+                className={itemClass(tab === t)}
+                title={TAB_LABEL[t]}
+              >
+                {TAB_ICON[t]}
+                {!collapsed && TAB_LABEL[t]}
+              </Link>
+            ))}
+          </nav>
+        </div>
+
+        <div className="mt-auto space-y-2">
+          {/* Ajustes del cliente: abajo, aparte, porque se usa poco */}
+          <button onClick={onSettings} className={`${itemClass(false)} w-full`} title="Ajustes">
+            {TAB_ICON.ajustes}
+            {!collapsed && `Ajustes de ${project.name}`}
+          </button>
           {collapsed ? (
             <button
               onClick={toggleCollapsed}
