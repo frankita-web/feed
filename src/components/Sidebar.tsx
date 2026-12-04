@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Logo } from "./Logo";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { weekRange } from "@/lib/dates";
 import type { Post, Project } from "@/lib/types";
@@ -49,23 +50,10 @@ export function tabHref(slug: string, tab: Tab) {
   return tab === "calendario" ? `/proyecto/${slug}` : `/proyecto/${slug}/${tab}`;
 }
 
-/** Blanco o negro, según qué se lea mejor sobre `hex`. */
-function textOn(hex: string) {
-  const n = parseInt(hex.slice(1), 16);
-  const lum = 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
-  return lum > 150 ? "#161616" : "#ffffff";
-}
-
-/** Cuadrito del cliente: iniciales sobre su color principal. */
+/** Circulito del cliente con su logo. */
 export function ClientTile({ project, size = "h-7 w-7" }: { project: Project; size?: string }) {
-  return (
-    <span
-      className={`flex shrink-0 items-center justify-center rounded-lg text-[10px] font-semibold uppercase ring-1 ring-black/10 ${size}`}
-      style={{ background: project.accent, color: textOn(project.accent) }}
-    >
-      {project.name.slice(0, 2)}
-    </span>
-  );
+  // El logo real del cliente (o su nombre sobre su color, si no tiene).
+  return <Logo project={project} className={`shrink-0 ${size}`} />;
 }
 
 const Icon = ({ children }: { children: ReactNode }) => (
