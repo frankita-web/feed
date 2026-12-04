@@ -1,6 +1,7 @@
 "use client";
 
 import type { jsPDF } from "jspdf";
+import { isRemoteMedia, thumbBlob } from "./thumbs";
 import { feedPosts } from "@/components/FeedTile";
 import { statusColor } from "@/components/Status";
 import {
@@ -61,8 +62,13 @@ function cropped(source: CanvasImageSource, from: [number, number], width: numbe
   return canvas.toDataURL("image/jpeg", 0.82);
 }
 
-const fileBlob = (id: string) =>
-  id.startsWith("/") ? fetch(id).then((r) => (r.ok ? r.blob() : null)) : readLocal(id);
+// Lo guardado en internet sale de su miniatura (se baja una vez por navegador).
+const fileBlob = async (id: string) =>
+  isRemoteMedia(id)
+    ? ((await thumbBlob(id)) ?? null)
+    : id.startsWith("/")
+      ? fetch(id).then((r) => (r.ok ? r.blob() : null))
+      : readLocal(id);
 
 /** Foto recortada a la medida del cuadro, lista para ponerla en el PDF. */
 async function picture(id: string | null, width: number, height: number) {
@@ -85,6 +91,17 @@ async function videoPicture(post: Post, width: number, height: number) {
 
 /** Un cuadro de un video guardado, recortado a la medida. Null si el navegador no puede abrirlo. */
 async function videoFrame(id: string, width: number, height: number) {
+  // Videos guardados en internet: su miniatura, sin bajar el video entero cada vez.
+  if (isRemoteMedia(id)) {
+    const blob = await thumbBlob(id, "video");
+    if (!blob) return null;
+    const bitmap = await createImageBitmap(blob);
+    try {
+      return cropped(bitmap, [bitmap.width, bitmap.height], width, height);
+    } finally {
+      bitmap.close();
+    }
+  }
   const file = { id };
   const local = file.id.startsWith("/") ? null : await readLocal(file.id);
   if (!file.id.startsWith("/") && !local) return null;

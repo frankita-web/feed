@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type DragEvent } from "react";
+import { useDisplayUrl } from "@/lib/thumbs";
 import {
   MONTHS,
   WEEKDAYS,
@@ -344,7 +345,7 @@ function WeekCard({
   project: Project;
   onClick: () => void;
 }) {
-  const url = useImageUrl(post.image);
+  const url = useDisplayUrl(useImageUrl(post.image), post.image);
   const count = (post.image ? 1 : 0) + (post.slides?.length ?? 0);
 
   return (
@@ -403,7 +404,7 @@ function PostChip({
   project: Project;
   onClick: () => void;
 }) {
-  const url = useImageUrl(post.image);
+  const url = useDisplayUrl(useImageUrl(post.image), post.image);
 
   return (
     <button

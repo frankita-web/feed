@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { reportMissing, useImageUrl, useIsMissing } from "@/lib/images";
 import { feedRank } from "@/lib/feed-order";
+import { isRemoteMedia, useDisplayUrl, useThumbUrl } from "@/lib/thumbs";
 import { frameBoxStyle, frameImageStyle, frameOf, type Frame } from "@/lib/frames";
 import type { Post } from "@/lib/types";
 
@@ -62,18 +63,28 @@ function FormatIcon({ format, color }: { format: Post["format"]; color: string }
  * borde punteado y etiqueta negra, para distinguirlo de lo ya subido.
  */
 export function FeedTile({ post, planned }: { post: Post; planned?: string }) {
-  const url = useImageUrl(post.image);
+  // Lo guardado en internet se muestra con su miniatura (se baja una vez por navegador).
+  // Si la miniatura no se pudo armar, se usa el original como antes.
+  const url = useDisplayUrl(useImageUrl(post.image), post.image);
   // Si la foto no carga (por ejemplo, se borró de internet), se muestra el título en vez del "?".
   const missing = useIsMissing(post.image);
   const video = post.files?.find((f) => f.type.startsWith("video/"));
   const videoUrl = useImageUrl(video?.id ?? null);
+  // Sin foto de portada, un cuadro del video hace de portada.
+  const videoThumb = useThumbUrl(url ? null : video?.id, "video");
+  const poster = url ?? videoThumb ?? undefined;
+  // El video no se descarga hasta pasar el mouse por encima.
+  const [playing, setPlaying] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const frame = frameOf(post.frame);
 
   return (
     <div
       className={`relative aspect-[3/4] w-full overflow-hidden ${planned && !url ? "bg-white/70" : "bg-[#dedede]"}`}
-      onMouseEnter={() => videoRef.current?.play().catch(() => {})}
+      onMouseEnter={() => {
+        setPlaying(true);
+        videoRef.current?.play().catch(() => {});
+      }}
       onMouseLeave={() => {
         const v = videoRef.current;
         if (v) {
@@ -107,13 +118,17 @@ export function FeedTile({ post, planned }: { post: Post; planned?: string }) {
       {videoUrl && (
         <video draggable={false}
           ref={videoRef}
-          src={url ? videoUrl : `${videoUrl}#t=0.1`}
-          poster={url ?? undefined}
+          // Lo guardado en internet solo se pide al reproducir; lo local se muestra como antes.
+          src={
+            !isRemoteMedia(video?.id) ? (url ? videoUrl : `${videoUrl}#t=0.1`) : playing ? videoUrl : undefined
+          }
+          poster={poster}
+          autoPlay={playing}
           muted
           loop
           playsInline
-          preload={url ? "none" : "metadata"}
-          // Sin portada, el mismo video hace de portada.
+          preload={url || isRemoteMedia(video?.id) ? "none" : "metadata"}
+          // Sin portada, el mismo video (o su miniatura) hace de portada.
           className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${
             url ? "opacity-0 [&:not([data-paused])]:opacity-100" : ""
           }`}

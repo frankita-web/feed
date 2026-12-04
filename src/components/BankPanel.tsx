@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useDisplayUrl } from "@/lib/thumbs";
 import { BANK_LIMIT, deleteBankItem, useBank } from "@/lib/bank";
 import { shortDate } from "@/lib/dates";
 import { reportMissing, useImageUrl } from "@/lib/images";
@@ -254,7 +255,7 @@ function BankTile({
   chosen?: boolean;
   onToggle: () => void;
 }) {
-  const url = useImageUrl(item.image);
+  const url = useDisplayUrl(useImageUrl(item.image), item.image);
   const video = item.files.some((f) => f.type.startsWith("video/"));
   return (
     <div
