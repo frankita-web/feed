@@ -162,25 +162,45 @@ async function reasonOf(response: Response) {
  * Aviso fijo mientras internet no guarda: lo de Franca queda en este navegador y no tiene que
  * borrar los datos de Safari. `null` lo quita.
  */
+let offlineClosed = false;
+
 function offline(reason: string | null) {
   const id = "sync-offline";
   let box = document.getElementById(id);
   if (!reason) {
     box?.remove();
+    offlineClosed = false;
     return;
   }
+  // Si Franca lo cerró, no vuelve a salir hasta recargar (el aviso de guardado sigue en el resto).
+  if (offlineClosed) return;
   if (!box) {
     box = document.createElement("div");
     box.id = id;
     box.setAttribute("role", "alert");
+    // Abajo, para no tapar el menú de arriba.
     box.style.cssText =
-      "position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:9999;max-width:min(620px,92vw);" +
+      "position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:9999;width:min(620px,92vw);" +
+      "display:flex;gap:12px;align-items:flex-start;" +
       "background:#b42318;color:#fff;padding:12px 16px;border-radius:16px;font-size:13px;line-height:1.4;" +
       "box-shadow:0 8px 24px rgba(0,0,0,.25)";
+    const text = document.createElement("span");
+    text.style.flex = "1";
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "×";
+    close.setAttribute("aria-label", "Cerrar aviso");
+    close.style.cssText = "font-size:18px;line-height:1;color:#fff;opacity:.8;padding:0 2px;cursor:pointer";
+    close.onclick = () => {
+      offlineClosed = true;
+      box?.remove();
+    };
+    box.append(text, close);
     document.body.append(box);
   }
-  const suspended = /suspend/i.test(reason);
-  box.textContent = suspended
+  // Un 403 al leer también es la suspensión: Vercel deja de entregar los archivos.
+  const suspended = /suspend|403/i.test(reason);
+  box.firstElementChild!.textContent = suspended
     ? "Vercel suspendió el almacenamiento: nada se está guardando en internet. Tus cambios están guardados solo en este navegador: no borres los datos de Safari."
     : `No se pudo guardar en internet (${reason}). Tus cambios siguen en este navegador y se reintentan solos.`;
 }

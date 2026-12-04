@@ -310,6 +310,7 @@ export function FeedView({
                   }}
                   className="h-7 rounded-full bg-white/95 px-2.5 text-[11px] font-medium shadow"
                   title="Las fijadas van primero en el feed"
+                  aria-label={`${post.pinned ? "Desfijar" : "Fijar"} post${post.date ? ` del ${shortDate(post.date)}` : ""}`}
                 >
                   {post.pinned ? "Desfijar" : "Fijar"}
                 </button>
@@ -320,6 +321,7 @@ export function FeedView({
                   }}
                   className="h-7 rounded-full bg-white/95 px-2.5 text-[11px] font-medium shadow"
                   title="Editar: foto, fecha, copy…"
+                  aria-label={`Editar post${post.date ? ` del ${shortDate(post.date)}` : ""}`}
                 >
                   ✎ Editar
                 </button>
@@ -355,7 +357,6 @@ export function FeedView({
   return (
     // Clic en el fondo suelta la selección.
     <div className="mx-auto max-w-6xl px-4 pt-10 pb-16 sm:px-8" onClick={() => setSelected(new Set())}>
-      <BankPanel project={project} bank={bank} posts={posts} onUse={(item) => fromBank(item)} />
       <div className="mx-auto max-w-xl">
         {missingPhotos > 0 && (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-ink px-4 py-3 text-[13px] text-white">
@@ -385,113 +386,121 @@ export function FeedView({
             action={
               <div className="flex flex-wrap gap-2">
                 <button
-                  onClick={async () => {
-                    const targets = all.filter(isPlanned);
-                    if (
-                      !targets.length ||
-                      !confirm(
-                        `Se reescriben los copys de los ${targets.length} posts nuevos con el tono de ${project.name}. Los copys actuales se reemplazan. ¿Seguir?`,
-                      )
-                    )
-                      return;
-                    setRewriting(true);
-                    notify(`Escribiendo los copys de ${targets.length} posts…`, "loading", "feed-ai");
-                    try {
-                      const done = await rewriteCaptions(project, targets);
-                      notify(`Listo: ${done} copys nuevos. Revísalos en cada ficha.`, "ok", "feed-ai");
-                    } catch (error) {
-                      notify((error as Error).message, "error", "feed-ai");
-                    }
-                    setRewriting(false);
-                  }}
-                  disabled={rewriting || !plannedCount}
-                  className={buttonClass}
-                  title="La IA reescribe los copys de lo nuevo con el tono del cliente"
-                >
-                  {rewriting ? "Escribiendo…" : "✨ Rehacer copys"}
-                </button>
-                <button
-                  onClick={async () => {
-                    const targets = all.filter((p) => isPlanned(p) && !p.pinned && p.date);
-                    if (
-                      targets.length < 2 ||
-                      !confirm(
-                        `Se reacomodan las fechas de los ${targets.length} posts nuevos a ${perWeekOf(project)} por semana, desde mañana,: nunca dos drinks seguidos y foto de día y de noche alternadas. ¿Seguir?`,
-                      )
-                    )
-                      return;
-                    setRewriting(true);
-                    notify(`Reordenando ${targets.length} posts…`, "loading", "feed-ai");
-                    // Copia en internet de cómo estaba, para poder volver atrás.
-                    await saveBackup("antes-de-reordenar");
-                    try {
-                      const { moved, total } = await reorderFeed(project, targets);
-                      notify(
-                        moved
-                          ? `Listo: se reacomodaron ${moved} de ${total} posts. Revisa que el orden te guste.`
-                          : "Ya estaba bien: no hubo que mover nada.",
-                        "ok",
-                        "feed-ai",
-                      );
-                    } catch (error) {
-                      notify((error as Error).message, "error", "feed-ai");
-                    }
-                    setRewriting(false);
-                  }}
-                  disabled={rewriting || plannedCount < 2}
-                  className={buttonClass}
-                  title="Nunca dos drinks seguidos y día/noche alternados"
-                >
-                  ✨ Reordenar
-                </button>
-                <button
-                  onClick={() => {
-                    // Tal como está armado: lo de más arriba se publica último (como en Instagram).
-                    const ordered = [...planned];
-                    if (!ordered.length) return;
-                    const perWeek =
-                      perWeekOf(project);
-                    if (
-                      !confirm(
-                        `Se ponen fechas a los ${ordered.length} posts nuevos sin cambiar tu orden: ${perWeek} por semana desde mañana, en días que no van seguidos. ¿Seguir?`,
-                      )
-                    )
-                      return;
-                    const dates = weeklySlots(addDays(todayKey(), 1), perWeek, ordered.length);
-                    void saveBackup("antes-de-poner-fechas");
-                    upsertPosts(
-                      ordered.map((post, i) => ({
-                        ...post,
-                        date: dates[ordered.length - 1 - i] ?? post.date,
-                        order: undefined,
-                      })),
-                    );
-                    notify(
-                      `Listo: ${ordered.length} posts con fecha, del ${shortDate(dates[0])} al ${shortDate(dates[dates.length - 1])}.`,
-                      "ok",
-                    );
-                  }}
-                  disabled={!plannedCount}
-                  className={buttonClass}
-                  title="Respeta tu orden y solo pone las fechas"
-                >
-                  📅 Poner fechas en este orden
-                </button>
-                <button
-                  onClick={() => setRestoring(true)}
-                  className={buttonClass}
-                  title="Volver a las fechas de una copia guardada (por ejemplo, de antes de Reordenar)"
-                >
-                  ↶ Recuperar fechas
-                </button>
-                <PdfButton make={() => feedPdf(project, posts)} />
-                <button
                   onClick={() => planRef.current?.click()}
                   disabled={uploading > 0}
                   className={darkButtonClass}
                 >
                   {uploading ? `Subiendo… (${uploading})` : "+ Agregar fotos"}
                 </button>
+                <PdfButton make={() => feedPdf(project, posts)} />
+                {/* Lo que se usa menos va guardado en "Más" */}
+                <details className="relative" onClick={(e) => e.stopPropagation()}>
+                  <summary className={`${buttonClass} cursor-pointer list-none select-none [&::-webkit-details-marker]:hidden`}>
+                    Más ▾
+                  </summary>
+                  <div className="absolute right-0 z-20 mt-2 flex w-60 flex-col items-stretch gap-1.5 rounded-2xl border border-black/10 bg-white/95 p-2 shadow-[0_12px_40px_rgba(0,0,0,0.14)] backdrop-blur-xl [&>button]:text-left">
+                    <button
+                      onClick={async () => {
+                        const targets = all.filter(isPlanned);
+                        if (
+                          !targets.length ||
+                          !confirm(
+                            `Se reescriben los copys de los ${targets.length} posts nuevos con el tono de ${project.name}. Los copys actuales se reemplazan. ¿Seguir?`,
+                          )
+                        )
+                          return;
+                        setRewriting(true);
+                        notify(`Escribiendo los copys de ${targets.length} posts…`, "loading", "feed-ai");
+                        try {
+                          const done = await rewriteCaptions(project, targets);
+                          notify(`Listo: ${done} copys nuevos. Revísalos en cada ficha.`, "ok", "feed-ai");
+                        } catch (error) {
+                          notify((error as Error).message, "error", "feed-ai");
+                        }
+                        setRewriting(false);
+                      }}
+                      disabled={rewriting || !plannedCount}
+                      className={buttonClass}
+                      title="La IA reescribe los copys de lo nuevo con el tono del cliente"
+                    >
+                      {rewriting ? "Escribiendo…" : "✨ Rehacer copys"}
+                    </button>
+                    <button
+                      onClick={async () => {
+                        const targets = all.filter((p) => isPlanned(p) && !p.pinned && p.date);
+                        if (
+                          targets.length < 2 ||
+                          !confirm(
+                            `Se reacomodan las fechas de los ${targets.length} posts nuevos a ${perWeekOf(project)} por semana, desde mañana,: nunca dos drinks seguidos y foto de día y de noche alternadas. ¿Seguir?`,
+                          )
+                        )
+                          return;
+                        setRewriting(true);
+                        notify(`Reordenando ${targets.length} posts…`, "loading", "feed-ai");
+                        // Copia en internet de cómo estaba, para poder volver atrás.
+                        await saveBackup("antes-de-reordenar");
+                        try {
+                          const { moved, total } = await reorderFeed(project, targets);
+                          notify(
+                            moved
+                              ? `Listo: se reacomodaron ${moved} de ${total} posts. Revisa que el orden te guste.`
+                              : "Ya estaba bien: no hubo que mover nada.",
+                            "ok",
+                            "feed-ai",
+                          );
+                        } catch (error) {
+                          notify((error as Error).message, "error", "feed-ai");
+                        }
+                        setRewriting(false);
+                      }}
+                      disabled={rewriting || plannedCount < 2}
+                      className={buttonClass}
+                      title="Nunca dos drinks seguidos y día/noche alternados"
+                    >
+                      ✨ Reordenar
+                    </button>
+                    <button
+                      onClick={() => {
+                        // Tal como está armado: lo de más arriba se publica último (como en Instagram).
+                        const ordered = [...planned];
+                        if (!ordered.length) return;
+                        const perWeek =
+                          perWeekOf(project);
+                        if (
+                          !confirm(
+                            `Se ponen fechas a los ${ordered.length} posts nuevos sin cambiar tu orden: ${perWeek} por semana desde mañana, en días que no van seguidos. ¿Seguir?`,
+                          )
+                        )
+                          return;
+                        const dates = weeklySlots(addDays(todayKey(), 1), perWeek, ordered.length);
+                        void saveBackup("antes-de-poner-fechas");
+                        upsertPosts(
+                          ordered.map((post, i) => ({
+                            ...post,
+                            date: dates[ordered.length - 1 - i] ?? post.date,
+                            order: undefined,
+                          })),
+                        );
+                        notify(
+                          `Listo: ${ordered.length} posts con fecha, del ${shortDate(dates[0])} al ${shortDate(dates[dates.length - 1])}.`,
+                          "ok",
+                        );
+                      }}
+                      disabled={!plannedCount}
+                      className={buttonClass}
+                      title="Respeta tu orden y solo pone las fechas"
+                    >
+                      📅 Poner fechas en este orden
+                    </button>
+                    <button
+                      onClick={() => setRestoring(true)}
+                      className={buttonClass}
+                      title="Volver a las fechas de una copia guardada (por ejemplo, de antes de Reordenar)"
+                    >
+                      ↶ Recuperar fechas
+                    </button>
+                  </div>
+                </details>
               </div>
             }
           />
@@ -584,6 +593,11 @@ export function FeedView({
             </span>
           </div>
         </section>
+      </div>
+
+      {/* El feed va primero; el banco de fotos queda abajo */}
+      <div className="mt-12">
+        <BankPanel project={project} bank={bank} posts={posts} onUse={(item) => fromBank(item)} />
       </div>
 
       {replacing && (

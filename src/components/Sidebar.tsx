@@ -350,7 +350,7 @@ export function Sidebar({
 
       {/* Celular */}
       <div className="sticky top-0 z-30 border-b border-black/[0.06] bg-paper/90 px-4 py-3 backdrop-blur md:hidden">
-        <div className="flex items-center gap-2 overflow-x-auto">
+        <div className="flex items-center gap-2 overflow-x-auto [mask-image:linear-gradient(to_right,black_85%,transparent)] pr-8">
           <Link href="/" className="shrink-0 rounded-lg p-1.5 text-graphite" aria-label="Inicio">
             {TAB_ICON.inicio}
           </Link>
@@ -367,7 +367,7 @@ export function Sidebar({
             </Link>
           ))}
         </div>
-        <nav className="mt-2.5 flex gap-1 overflow-x-auto text-[13px] whitespace-nowrap">
+        <nav className="mt-2.5 flex gap-1 overflow-x-auto text-[13px] whitespace-nowrap [mask-image:linear-gradient(to_right,black_85%,transparent)] pr-8">
           {tabs.map((t) => (
             <Link
               key={t}
