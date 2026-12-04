@@ -149,6 +149,15 @@ function fit(doc: jsPDF, text: string, width: number, lines: number) {
   return kept;
 }
 
+/** Igual que en la web: pendiente es un anillo vacío; listo y publicado van rellenos. */
+function statusMark(doc: jsPDF, status: Post["status"], project: Project, x: number, y: number, r: number) {
+  const color = statusColor(status, project);
+  if (status === "pendiente") {
+    doc.setDrawColor(color).setLineWidth(r * 0.35).circle(x, y, r * 0.83, "S");
+    doc.setLineWidth(0.2);
+  } else doc.setFillColor(color).circle(x, y, r, "F");
+}
+
 function legend(doc: jsPDF, project: Project, y: number) {
   const right = doc.internal.pageSize.getWidth() - MARGIN;
   doc.setFontSize(8).setFont("helvetica", "normal");
@@ -158,7 +167,7 @@ function legend(doc: jsPDF, project: Project, y: number) {
     x -= doc.getTextWidth(label);
     doc.setTextColor(GRAPHITE).text(label, x, y);
     x -= 3;
-    doc.setFillColor(statusColor(status, project)).circle(x, y - 1, 1.1, "F");
+    statusMark(doc, status, project, x, y - 1, 1.1);
     x -= 5;
   }
 }
@@ -596,8 +605,7 @@ async function monthGrid(doc: jsPDF, project: Project, allPosts: Post[], { year,
       if (image) doc.addImage(image, "JPEG", x + 1.5, rowY, thumbWidth, thumbHeight);
       const video = linkUrl(post.videoLink);
       if (video) doc.link(x + 1.5, rowY, cellWidth - 3, thumbHeight, { url: video });
-      doc.setFillColor(statusColor(post.status, project));
-      doc.circle(textX + 0.9, rowY + 1.4, 0.9, "F");
+      statusMark(doc, post.status, project, textX + 0.9, rowY + 1.4, 0.9);
       doc.setFont("helvetica", "normal").setFontSize(7).setTextColor(INK);
       doc.text(fit(doc, post.title || post.format, cellWidth - thumbWidth - 6.5, 2), textX + 2.6, rowY + 2.2);
       doc.setFontSize(6).setTextColor(GRAPHITE);
