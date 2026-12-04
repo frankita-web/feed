@@ -22,6 +22,7 @@ import {
   type Shoot,
 } from "@/lib/types";
 import { buttonClass, darkButtonClass, inputClass } from "./Modal";
+import { OwedList } from "./OwedList";
 import { PostDialog } from "./PostDialog";
 
 type Sending = { shoot: Shoot; item: Deliverable; post: Post; isNew: boolean };
@@ -72,6 +73,12 @@ export function ShootsView({
 
   return (
     <div className="mx-auto max-w-7xl px-4 pt-6 pb-16 sm:px-8">
+      {/* Lista rápida, como en las Notas */}
+      <OwedList project={project} shoots={mine} onToFeed={toFeed} />
+
+      <h2 className="mb-3 text-[13px] font-medium tracking-[0.06em] text-graphite uppercase">
+        Detalle de cada shoot
+      </h2>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap gap-2 text-[13px]">
           <Stat value={pending} label="faltan por entregar" strong={pending > 0} />
