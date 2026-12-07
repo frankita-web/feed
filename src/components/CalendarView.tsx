@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type DragEvent } from "react";
+import { MiniFeed } from "./MiniFeed";
 import { useDisplayUrl } from "@/lib/thumbs";
 import {
   MONTHS,
@@ -43,6 +44,8 @@ export function CalendarView({
   const [editing, setEditing] = useState<Editing | null>(null);
   const [openDay, setOpenDay] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
+  // Post bajo el mouse: se marca en el calendario y en el feed chiquito.
+  const [hovered, setHovered] = useState<string | null>(null);
 
   const { year, month } = parseKey(anchor);
   const today = todayKey();
@@ -157,123 +160,139 @@ export function CalendarView({
         </div>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[1fr_280px]">
-        {view === "mes" ? (
-          /* Escritorio: mes como el calendario de Canva */
-          <div className="hidden grid-cols-7 gap-2 md:grid">
-            {Array.from({ length: leadingBlanks(year, month) }, (_, i) => (
-              <div
-                key={`blank-${i}`}
-                className="min-h-36 rounded-xl border border-dashed border-ink/15"
-              />
-            ))}
-            {days.map((key, i) => (
-              <div
-                key={key}
-                onClick={() => setOpenDay(key)}
-                {...dropTarget(key)}
-                className={`group relative flex min-h-36 cursor-pointer flex-col rounded-xl border p-2.5 backdrop-blur-[2px] transition hover:bg-white/75 ${cellTone(key)}`}
-              >
-                <DayHeader
-                  dayKey={key}
-                  label={`${WEEKDAYS[(leadingBlanks(year, month) + i) % 7]} ${i + 1}`}
-                  today={today}
-                  onAdd={() => add(key)}
-                />
-                <div className="mt-2 space-y-2.5">
-                  {byDay(key).map((post) => (
-                    <PostChip
-                      key={post.id}
-                      post={post}
-                      project={project}
-                      onClick={() => edit(post)}
-                    />
-                  ))}
-                </div>
-                {note(key) && (
-                  <p className="mt-auto pt-2 text-center text-[10px] leading-tight text-graphite">
-                    {note(key)}
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-        ) : (
-          /* Escritorio: semana con fichas más grandes */
-          <div className="hidden grid-cols-7 gap-2 md:grid">
-            {days.map((key) => (
-              <div
-                key={key}
-                {...dropTarget(key)}
-                className={`group flex min-h-[30rem] flex-col rounded-xl border p-2.5 backdrop-blur-[2px] transition ${cellTone(key)}`}
-              >
-                <DayHeader
-                  dayKey={key}
-                  label={`${weekdayOf(key)} ${parseKey(key).day}`}
-                  today={today}
-                  onAdd={() => add(key)}
-                />
-                {note(key) && (
-                  <p className="mt-1 text-[10px] leading-tight text-graphite">{note(key)}</p>
-                )}
-                <div className="mt-3 space-y-3">
-                  {byDay(key).map((post) => (
-                    <WeekCard
-                      key={post.id}
-                      post={post}
-                      project={project}
-                      onClick={() => edit(post)}
-                    />
-                  ))}
-                </div>
-                <button
-                  onClick={() => add(key)}
-                  className="mt-auto rounded-lg border border-dashed border-ink/20 py-2 text-[12px] text-graphite opacity-0 transition group-hover:opacity-100 hover:border-ink hover:text-ink"
-                >
-                  + Agregar
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Celular: agenda */}
-        <div className="space-y-2 md:hidden">
-          {days
-            .filter((key) => view === "semana" || byDay(key).length || note(key) || key === today)
-            .map((key) => (
-              <div
-                key={key}
-                onClick={() => setOpenDay(key)}
-                className={`flex gap-3 rounded-xl border p-3 ${
-                  key === today ? "border-ink bg-white/70" : "border-white/60 bg-white/45"
-                }`}
-              >
-                <span className="w-16 shrink-0 text-[11px] font-medium tracking-[0.06em] whitespace-nowrap text-graphite uppercase">
-                  {weekdayOf(key)} {parseKey(key).day}
-                </span>
-                <div className="flex-1 space-y-2.5">
-                  {byDay(key).map((post) => (
-                    <PostChip
-                      key={post.id}
-                      post={post}
-                      project={project}
-                      onClick={() => edit(post)}
-                    />
-                  ))}
-                  {note(key) && <p className="text-[11px] text-graphite">{note(key)}</p>}
-                </div>
-              </div>
-            ))}
-          <button
-            onClick={() => add(days.includes(today) ? today : days[0])}
-            className={`${darkButtonClass} w-full py-2.5`}
-          >
-            + Nueva publicación
-          </button>
+      <div className="grid gap-6 xl:grid-cols-[300px_minmax(0,1fr)]">
+        {/* Feed y análisis del mes, a la izquierda (abajo en pantallas chicas) */}
+        <div className="order-last space-y-6 self-start xl:sticky xl:top-6 xl:order-first">
+          <MiniFeed
+            project={project}
+            posts={posts}
+            hovered={hovered}
+            onHover={setHovered}
+            onEdit={edit}
+          />
+          <MonthAnalysis project={project} posts={monthPosts} onEdit={edit} />
         </div>
 
-        <MonthAnalysis project={project} posts={monthPosts} onEdit={edit} />
+        <div className="min-w-0">
+          {view === "mes" ? (
+            /* Escritorio: mes como el calendario de Canva */
+            <div className="hidden grid-cols-7 gap-2 md:grid">
+              {Array.from({ length: leadingBlanks(year, month) }, (_, i) => (
+                <div
+                  key={`blank-${i}`}
+                  className="min-h-36 rounded-xl border border-dashed border-ink/15"
+                />
+              ))}
+              {days.map((key, i) => (
+                <div
+                  key={key}
+                  onClick={() => setOpenDay(key)}
+                  {...dropTarget(key)}
+                  className={`group relative flex min-h-36 cursor-pointer flex-col rounded-xl border p-2.5 backdrop-blur-[2px] transition hover:bg-white/75 ${cellTone(key)}`}
+                >
+                  <DayHeader
+                    dayKey={key}
+                    label={`${WEEKDAYS[(leadingBlanks(year, month) + i) % 7]} ${i + 1}`}
+                    today={today}
+                    onAdd={() => add(key)}
+                  />
+                  <div className="mt-2 space-y-2.5">
+                    {byDay(key).map((post) => (
+                      <PostChip
+                        key={post.id}
+                        post={post}
+                        project={project}
+                        onClick={() => edit(post)}
+                        active={hovered === post.id}
+                        onHover={setHovered}
+                      />
+                    ))}
+                  </div>
+                  {note(key) && (
+                    <p className="mt-auto pt-2 text-center text-[10px] leading-tight text-graphite">
+                      {note(key)}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            /* Escritorio: semana con fichas más grandes */
+            <div className="hidden grid-cols-7 gap-2 md:grid">
+              {days.map((key) => (
+                <div
+                  key={key}
+                  {...dropTarget(key)}
+                  className={`group flex min-h-[30rem] flex-col rounded-xl border p-2.5 backdrop-blur-[2px] transition ${cellTone(key)}`}
+                >
+                  <DayHeader
+                    dayKey={key}
+                    label={`${weekdayOf(key)} ${parseKey(key).day}`}
+                    today={today}
+                    onAdd={() => add(key)}
+                  />
+                  {note(key) && (
+                    <p className="mt-1 text-[10px] leading-tight text-graphite">{note(key)}</p>
+                  )}
+                  <div className="mt-3 space-y-3">
+                    {byDay(key).map((post) => (
+                      <WeekCard
+                        key={post.id}
+                        post={post}
+                        project={project}
+                        onClick={() => edit(post)}
+                      />
+                    ))}
+                  </div>
+                  <button
+                    onClick={() => add(key)}
+                    className="mt-auto rounded-lg border border-dashed border-ink/20 py-2 text-[12px] text-graphite opacity-0 transition group-hover:opacity-100 hover:border-ink hover:text-ink"
+                  >
+                    + Agregar
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Celular: agenda */}
+          <div className="space-y-2 md:hidden">
+            {days
+              .filter((key) => view === "semana" || byDay(key).length || note(key) || key === today)
+              .map((key) => (
+                <div
+                  key={key}
+                  onClick={() => setOpenDay(key)}
+                  className={`flex gap-3 rounded-xl border p-3 ${
+                    key === today ? "border-ink bg-white/70" : "border-white/60 bg-white/45"
+                  }`}
+                >
+                  <span className="w-16 shrink-0 text-[11px] font-medium tracking-[0.06em] whitespace-nowrap text-graphite uppercase">
+                    {weekdayOf(key)} {parseKey(key).day}
+                  </span>
+                  <div className="flex-1 space-y-2.5">
+                    {byDay(key).map((post) => (
+                      <PostChip
+                        key={post.id}
+                        post={post}
+                        project={project}
+                        onClick={() => edit(post)}
+                        active={hovered === post.id}
+                        onHover={setHovered}
+                      />
+                    ))}
+                    {note(key) && <p className="text-[11px] text-graphite">{note(key)}</p>}
+                  </div>
+                </div>
+              ))}
+            <button
+              onClick={() => add(days.includes(today) ? today : days[0])}
+              className={`${darkButtonClass} w-full py-2.5`}
+            >
+              + Nueva publicación
+            </button>
+          </div>
+        </div>
       </div>
 
       {openDay && (
@@ -402,10 +421,14 @@ function PostChip({
   post,
   project,
   onClick,
+  active,
+  onHover,
 }: {
   post: Post;
   project: Project;
   onClick: () => void;
+  active?: boolean;
+  onHover?: (id: string | null) => void;
 }) {
   const url = useDisplayUrl(useImageUrl(post.image), post.image);
 
@@ -417,7 +440,11 @@ function PostChip({
         e.stopPropagation();
         onClick();
       }}
-      className="block w-full cursor-grab text-left active:cursor-grabbing"
+      onMouseEnter={() => onHover?.(post.id)}
+      onMouseLeave={() => onHover?.(null)}
+      className={`-m-1 block w-[calc(100%+0.5rem)] cursor-grab rounded-lg p-1 text-left transition active:cursor-grabbing ${
+        active ? "bg-white shadow-[0_0_0_1.5px_#161616]" : ""
+      }`}
     >
       <span className="flex items-start gap-1.5">
         {url ? (
