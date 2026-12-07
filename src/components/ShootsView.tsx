@@ -43,13 +43,10 @@ export function ShootsView({
 }) {
   const myScripts = scripts.filter((s) => s.project === project.slug);
   const [sending, setSending] = useState<Sending | null>(null);
+  const [showDetail, setShowDetail] = useState(false);
   const mine = shoots
     .filter((s) => s.project === project.slug)
     .sort((a, b) => ((a.date ?? "") < (b.date ?? "") ? 1 : -1));
-  const items = mine.flatMap((s) => s.items);
-  const pending = items.filter((i) => i.status === "pendiente").length;
-  const ready = items.filter((i) => i.status === "entregado" && !i.postId).length;
-  const used = items.filter((i) => i.postId).length;
 
   const create = () =>
     saveShoot(
@@ -76,22 +73,23 @@ export function ShootsView({
       {/* Lista rápida, como en las Notas */}
       <OwedList project={project} shoots={mine} onToFeed={toFeed} />
 
-      <h2 className="mb-3 text-[13px] font-medium tracking-[0.06em] text-graphite uppercase">
-        Detalle de cada shoot
-      </h2>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap gap-2 text-[13px]">
-          <Stat value={pending} label="faltan por entregar" strong={pending > 0} />
-          <Stat value={ready} label="listos para el feed" />
-          <Stat value={used} label="ya en el feed" />
-        </div>
-        <button onClick={create} className={darkButtonClass}>
-          + Nuevo shoot
-        </button>
-      </div>
+      {/* El detalle (fotógrafo, fechas, archivos, notas) queda guardado aquí, cerrado. */}
+      <button
+        onClick={() => setShowDetail((v) => !v)}
+        className="flex items-center gap-2 text-[13px] text-graphite hover:text-ink"
+        aria-expanded={showDetail}
+      >
+        <span className={`inline-block transition ${showDetail ? "rotate-90" : ""}`}>›</span>
+        {showDetail ? "Ocultar detalle de los shoots" : "Detalle de los shoots: fotógrafo, archivos y notas"}
+      </button>
 
-      {mine.length ? (
-        <div className="space-y-6">
+      {showDetail && (
+        <div className="mt-4 space-y-6">
+          <div className="flex justify-end">
+            <button onClick={create} className={buttonClass}>
+              + Nuevo shoot
+            </button>
+          </div>
           {mine.map((shoot) => (
             <ShootCard
               key={shoot.id}
@@ -102,17 +100,6 @@ export function ShootsView({
               onToFeed={(item) => toFeed(shoot, item)}
             />
           ))}
-        </div>
-      ) : (
-        <div className="silver flex flex-col items-center gap-3 rounded-[24px] p-12 text-center">
-          <p className="text-xl font-semibold tracking-[-0.03em]">Todavía no hay shoots</p>
-          <p className="max-w-md text-[13px] text-graphite">
-            Anota cada shoot con lo que se grabó y quién lo hizo. Así ves qué falta que te entreguen
-            y, cuando llegue, lo mandas directo al feed.
-          </p>
-          <button onClick={create} className={darkButtonClass}>
-            + Nuevo shoot
-          </button>
         </div>
       )}
 
@@ -127,18 +114,6 @@ export function ShootsView({
         />
       )}
     </div>
-  );
-}
-
-function Stat({ value, label, strong }: { value: number; label: string; strong?: boolean }) {
-  return (
-    <span
-      className={`rounded-full px-3 py-1.5 ${
-        strong ? "bg-ink text-white" : "border border-black/10 bg-white/60"
-      }`}
-    >
-      <b className="font-semibold">{value}</b> {label}
-    </span>
   );
 }
 
