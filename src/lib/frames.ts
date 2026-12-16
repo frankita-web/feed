@@ -1,6 +1,7 @@
 "use client";
 
 import { readLocal } from "./images";
+import { isRemoteMedia, thumbBlob } from "./thumbs";
 
 /**
  * Marcos para las fotos (pedido de Franca para Issi, 13 nov 2026): la foto entera sobre un fondo,
@@ -47,8 +48,14 @@ export const frameImageStyle = (f: Frame) => ({
 });
 
 async function blobOf(id: string) {
-  if (id.startsWith("/")) return fetch(id).then((r) => (r.ok ? r.blob() : null));
-  return readLocal(id);
+  if (!id.startsWith("/")) return readLocal(id);
+  const original = await fetch(id)
+    .then((r) => (r.ok ? r.blob() : null))
+    .catch(() => null);
+  if (original) return original;
+  // Si internet no entrega el original (por ejemplo, con el almacenamiento suspendido),
+  // sirve la miniatura guardada en este navegador: 1200 px, suficiente para 1080 × 1440.
+  return isRemoteMedia(id) ? thumbBlob(id) : null;
 }
 
 /** La foto con su marco, lista para subir a Instagram (1080 × 1440, el cuadro 3:4 del feed). */

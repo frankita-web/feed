@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { takeFromBank, useBank } from "@/lib/bank";
-import { FRAMES, downloadFramed, frameOf } from "@/lib/frames";
+import { FRAMES, downloadFramed, frameOf, type Frame } from "@/lib/frames";
 import { notify } from "@/lib/toast";
 import {
   isMissing,
@@ -241,6 +241,7 @@ export function PostDialog({
             onCover={makeCover}
             onMove={moveMedia}
             onFrame={useFrame}
+            frame={frameOf(draft.frame)}
             onAdd={addMedia}
             uploading={uploading > 0}
           />
@@ -445,7 +446,10 @@ function Carousel({
   onFrame,
   onAdd,
   uploading,
+  frame,
 }: {
+  /** Marco elegido: la vista grande lo muestra igual que en el feed. */
+  frame?: Frame;
   media: string[];
   videos: Attachment[];
   view: number;
@@ -540,6 +544,8 @@ function Carousel({
             onError={() => setBroken(video.id)}
             className="absolute inset-0 h-full w-full bg-black object-contain"
           />
+        ) : url && frame ? (
+          <FramedImage src={url} alt="" frame={frame} onError={() => reportMissing(url)} />
         ) : url ? (
           // eslint-disable-next-line @next/next/no-img-element -- blob: URL local
           <img
