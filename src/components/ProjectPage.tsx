@@ -17,10 +17,20 @@ import { Sidebar, TAB_ICON, TAB_LABEL, tabsFor, type Tab } from "./Sidebar";
 import { UndoButtons } from "./UndoButtons";
 
 // Carpeta de fotos de cada cliente (va en el código para no depender del almacenamiento).
-const PHOTOS: Record<string, string> = {
-  crissis:
-    "https://www.dropbox.com/scl/fo/2z2asqyp6f47wu386hjmm/AGIQ183BPZcc8a-WoFx9Jls?rlkey=f1mela2ncv6g8q2etn0dljbod&e=1&st=erati8q4&dl=0",
-  issi: "https://www.dropbox.com/scl/fo/26si3z0exwmw79tn57ux1/AKqMdwfHgGLfpWBciHTkWrE?rlkey=pgy3f82b27zh5teq0hn4fzsis&st=29gmq9l0&dl=0",
+const PHOTOS: Record<string, { name: string; url: string }[]> = {
+  crissis: [
+    {
+      name: "Dropbox",
+      url: "https://www.dropbox.com/scl/fo/2z2asqyp6f47wu386hjmm/AGIQ183BPZcc8a-WoFx9Jls?rlkey=f1mela2ncv6g8q2etn0dljbod&e=1&st=erati8q4&dl=0",
+    },
+  ],
+  issi: [
+    {
+      name: "Dropbox",
+      url: "https://www.dropbox.com/scl/fo/26si3z0exwmw79tn57ux1/AKqMdwfHgGLfpWBciHTkWrE?rlkey=pgy3f82b27zh5teq0hn4fzsis&st=29gmq9l0&dl=0",
+    },
+    { name: "Pixieset", url: "https://josemiguelramirez.pixieset.com/issi/20242025/" },
+  ],
 };
 
 export type { Tab };
@@ -77,16 +87,17 @@ export function ProjectPage({ slug, tab }: { slug: string; tab: Tab }) {
                 @{project.instagram} ↗
               </a>
             )}
-            {PHOTOS[project.slug] && (
+            {PHOTOS[project.slug]?.map((link) => (
               <a
-                href={PHOTOS[project.slug]}
+                key={link.url}
+                href={link.url}
                 target="_blank"
                 rel="noreferrer"
                 className="text-[13px] tracking-normal text-graphite hover:text-ink"
               >
-                Fotos en Dropbox ↗
+                Fotos en {link.name} ↗
               </a>
-            )}
+            ))}
           </span>
         </header>
 
