@@ -216,6 +216,20 @@ export function PostDialog({
     setView(to);
   };
 
+  /** Otra foto pasa a ser la portada. En una foto sola la reemplaza; en un carrusel, la anterior queda segunda. */
+  const replaceCover = async (file: File) => {
+    if (!file.type.startsWith("image/")) return;
+    setUploading(1);
+    try {
+      const id = await storeImage(file);
+      setMedia(media.length > 1 ? [id, ...media] : [id]);
+      setView(0);
+    } catch {
+      alert("No se pudo usar esa foto.");
+    }
+    setUploading(0);
+  };
+
   const makeCover = (i: number) => {
     setMedia([media[i], ...media.filter((_, j) => j !== i)]);
     setView(0);
@@ -239,6 +253,7 @@ export function PostDialog({
             onView={setView}
             onRemove={removeMedia}
             onCover={makeCover}
+            onReplaceCover={replaceCover}
             onMove={moveMedia}
             onFrame={useFrame}
             frame={frameOf(draft.frame)}
@@ -447,7 +462,9 @@ function Carousel({
   onAdd,
   uploading,
   frame,
+  onReplaceCover,
 }: {
+  onReplaceCover: (file: File) => void;
   /** Marco elegido: la vista grande lo muestra igual que en el feed. */
   frame?: Frame;
   media: string[];
@@ -462,6 +479,7 @@ function Carousel({
   uploading: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const coverRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [dragged, setDragged] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
@@ -599,9 +617,27 @@ function Carousel({
           <div className="absolute inset-x-3 bottom-3 flex justify-between gap-2">
             <div className="flex gap-1.5">
               {view === 0 ? (
-                <span className="rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-medium">
-                  Portada
-                </span>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => coverRef.current?.click()}
+                    className="rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-medium hover:bg-white"
+                    title="Elegir otra foto como portada"
+                  >
+                    Cambiar portada
+                  </button>
+                  <input
+                    ref={coverRef}
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) onReplaceCover(file);
+                      e.target.value = "";
+                    }}
+                  />
+                </>
               ) : (
                 <button
                   type="button"
