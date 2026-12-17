@@ -626,17 +626,6 @@ function Carousel({
                   >
                     Cambiar portada
                   </button>
-                  <input
-                    ref={coverRef}
-                    type="file"
-                    accept="image/*"
-                    hidden
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) onReplaceCover(file);
-                      e.target.value = "";
-                    }}
-                  />
                 </>
               ) : (
                 <button
@@ -683,12 +672,24 @@ function Carousel({
         )}
       </div>
 
+      <input
+        ref={coverRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) onReplaceCover(file);
+          e.target.value = "";
+        }}
+      />
+
       {video && (
         <div className="mt-3 rounded-xl border border-black/10 bg-white/80 p-3">
           <p className="text-[12px] text-graphite">
             {broken === video.id
               ? "Este video no se puede abrir: ya no está guardado o el archivo falló. Quítalo y elige otro del banco o súbelo de nuevo."
-              : "Pausa el video en el momento que te guste y úsalo de portada."}
+              : "Pausa el video en el momento que te guste y úsalo de portada, o sube una foto."}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {broken !== video.id && (
@@ -696,6 +697,10 @@ function Carousel({
                 Usar este cuadro de portada
               </button>
             )}
+            {/* O una foto cualquiera como portada del video */}
+            <button type="button" onClick={() => coverRef.current?.click()} className={buttonClass}>
+              Subir foto de portada
+            </button>
             {url && (
               <a
                 href={url}
