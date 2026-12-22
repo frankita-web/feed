@@ -3,7 +3,8 @@
 import { reportMissing, useImageUrl } from "@/lib/images";
 import { useDisplayUrl } from "@/lib/thumbs";
 import type { Post, Project } from "@/lib/types";
-import { feedPosts } from "./FeedTile";
+import { frameOf } from "@/lib/frames";
+import { FramedImage, feedPosts } from "./FeedTile";
 import { Logo } from "./Logo";
 
 /**
@@ -78,7 +79,17 @@ function MiniTile({
         active ? "z-10 outline outline-2 outline-ink" : ""
       }`}
     >
-      {url ? (
+      {url && frameOf(post.frame) ? (
+        // Con el marco elegido, igual que en la pestaña Feed.
+        <div className={`absolute inset-0 ${pending ? "opacity-80" : ""}`}>
+          <FramedImage
+            src={url}
+            alt=""
+            frame={frameOf(post.frame)!}
+            onError={() => reportMissing(url)}
+          />
+        </div>
+      ) : url ? (
         // eslint-disable-next-line @next/next/no-img-element -- blob: URL local
         <img
           src={url}
