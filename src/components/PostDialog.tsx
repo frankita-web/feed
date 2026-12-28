@@ -480,6 +480,8 @@ function Carousel({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const coverRef = useRef<HTMLInputElement>(null);
+  // Video elegido para sacar la portada (no se guarda: solo el cuadro elegido).
+  const [picking, setPicking] = useState<File | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [dragged, setDragged] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
@@ -622,7 +624,7 @@ function Carousel({
                     type="button"
                     onClick={() => coverRef.current?.click()}
                     className="rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-medium hover:bg-white"
-                    title="Elegir otra foto como portada"
+                    title="Elegir otra foto, o un cuadro de un video, como portada"
                   >
                     Cambiar portada
                   </button>
@@ -675,21 +677,33 @@ function Carousel({
       <input
         ref={coverRef}
         type="file"
-        accept="image/*"
+        accept="image/*,video/*"
         hidden
         onChange={(e) => {
           const file = e.target.files?.[0];
-          if (file) onReplaceCover(file);
+          // Un video abre el selector de cuadro (como en Instagram); una foto se usa tal cual.
+          if (file?.type.startsWith("video/")) setPicking(file);
+          else if (file) onReplaceCover(file);
           e.target.value = "";
         }}
       />
+      {picking && (
+        <CoverFromVideo
+          file={picking}
+          onCancel={() => setPicking(null)}
+          onPick={(frame) => {
+            setPicking(null);
+            onReplaceCover(frame);
+          }}
+        />
+      )}
 
       {video && (
         <div className="mt-3 rounded-xl border border-black/10 bg-white/80 p-3">
           <p className="text-[12px] text-graphite">
             {broken === video.id
               ? "Este video no se puede abrir: ya no está guardado o el archivo falló. Quítalo y elige otro del banco o súbelo de nuevo."
-              : "Pausa el video en el momento que te guste y úsalo de portada, o sube una foto."}
+              : "Pausa el video en el momento que te guste y úsalo de portada, o sube una foto o un video."}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {broken !== video.id && (
@@ -699,7 +713,7 @@ function Carousel({
             )}
             {/* O una foto cualquiera como portada del video */}
             <button type="button" onClick={() => coverRef.current?.click()} className={buttonClass}>
-              Subir foto de portada
+              Subir foto o video de portada
             </button>
             {url && (
               <a
@@ -1134,6 +1148,92 @@ function ArtSearch({ query, onPick }: { query: string; onPick: (file: File) => v
         </a>{" "}
         y arrastra la imagen que quieras a la foto de arriba.
       </p>
+    </div>
+  );
+}
+
+/**
+ * Elegir la portada de un video, como en Instagram: se mueve la barra hasta el cuadro que guste.
+ * El video no se sube; solo se guarda el cuadro elegido como foto.
+ */
+function CoverFromVideo({
+  file,
+  onPick,
+  onCancel,
+}: {
+  file: File;
+  onPick: (frame: File) => void;
+  onCancel: () => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [url] = useState(() => URL.createObjectURL(file));
+  const [duration, setDuration] = useState(0);
+  const [time, setTime] = useState(0);
+  useEffect(() => () => URL.revokeObjectURL(url), [url]);
+
+  const pick = async () => {
+    const el = videoRef.current;
+    if (!el?.videoWidth) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = el.videoWidth;
+    canvas.height = el.videoHeight;
+    canvas.getContext("2d")!.drawImage(el, 0, 0);
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.92));
+    if (blob) onPick(new File([blob], "portada.jpg", { type: "image/jpeg" }));
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4"
+      onClick={(e) => {
+        e.stopPropagation();
+        if (e.target === e.currentTarget) onCancel();
+      }}
+    >
+      <div className="w-full max-w-sm rounded-[24px] bg-white p-5 shadow-2xl">
+        <p className="mb-3 text-[15px] font-semibold tracking-[-0.02em]">Elige la portada</p>
+        <div className="relative aspect-[3/4] overflow-hidden rounded-xl bg-black">
+          <video
+            ref={videoRef}
+            src={url}
+            muted
+            playsInline
+            preload="auto"
+            onLoadedMetadata={(e) => {
+              const d = e.currentTarget.duration || 0;
+              setDuration(d);
+              const start = Math.min(0.5, d / 2);
+              e.currentTarget.currentTime = start;
+              setTime(start);
+            }}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={duration || 0}
+          step={0.04}
+          value={time}
+          disabled={!duration}
+          onChange={(e) => {
+            const t = Number(e.target.value);
+            setTime(t);
+            if (videoRef.current) videoRef.current.currentTime = t;
+          }}
+          className="mt-4 w-full accent-[#1d1818]"
+          aria-label="Momento del video para la portada"
+        />
+        <p className="mt-1 text-[12px] text-graphite">Mueve la barra hasta el cuadro que te guste.</p>
+        <div className="mt-4 flex justify-end gap-2">
+          <button type="button" onClick={onCancel} className={buttonClass}>
+            Cancelar
+          </button>
+          <button type="button" onClick={pick} disabled={!duration} className={darkButtonClass}>
+            Usar este cuadro
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
