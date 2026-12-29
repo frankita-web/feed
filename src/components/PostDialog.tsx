@@ -208,6 +208,18 @@ export function PostDialog({
     setView((v) => Math.max(0, Math.min(v, media.length + videos.length - 2)));
   };
 
+  /** La foto recortada reemplaza a la original en el mismo lugar. */
+  const cropMedia = async (i: number, file: File) => {
+    setUploading(1);
+    try {
+      const id = await storeImage(file);
+      setMedia(media.map((m, j) => (j === i ? id : m)));
+    } catch {
+      alert("No se pudo guardar el recorte.");
+    }
+    setUploading(0);
+  };
+
   const moveMedia = (from: number, to: number) => {
     if (to < 0 || to >= media.length || from === to) return;
     const next = [...media];
@@ -254,6 +266,7 @@ export function PostDialog({
             onRemove={removeMedia}
             onCover={makeCover}
             onReplaceCover={replaceCover}
+            onCrop={cropMedia}
             onMove={moveMedia}
             onFrame={useFrame}
             frame={frameOf(draft.frame)}
@@ -463,8 +476,10 @@ function Carousel({
   uploading,
   frame,
   onReplaceCover,
+  onCrop,
 }: {
   onReplaceCover: (file: File) => void;
+  onCrop: (i: number, file: File) => void;
   /** Marco elegido: la vista grande lo muestra igual que en el feed. */
   frame?: Frame;
   media: string[];
@@ -482,6 +497,8 @@ function Carousel({
   const coverRef = useRef<HTMLInputElement>(null);
   // Video elegido para sacar la portada (no se guarda: solo el cuadro elegido).
   const [picking, setPicking] = useState<File | null>(null);
+  // Foto que se está recortando (su posición en el carrusel).
+  const [cropping, setCropping] = useState<number | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [dragged, setDragged] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
@@ -638,6 +655,16 @@ function Carousel({
                   Hacer portada
                 </button>
               )}
+              {url && !missingHere && (
+                <button
+                  type="button"
+                  onClick={() => setCropping(view)}
+                  className="rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-medium hover:bg-white"
+                  title="Recortar esta foto"
+                >
+                  Recortar
+                </button>
+              )}
               {media.length > 1 && (
                 <>
                   <button
@@ -687,6 +714,17 @@ function Carousel({
           e.target.value = "";
         }}
       />
+      {cropping !== null && media[cropping] && (
+        <CropTool
+          id={media[cropping]}
+          onCancel={() => setCropping(null)}
+          onDone={(file) => {
+            const i = cropping;
+            setCropping(null);
+            onCrop(i, file);
+          }}
+        />
+      )}
       {picking && (
         <CoverFromVideo
           file={picking}
@@ -1231,6 +1269,202 @@ function CoverFromVideo({
           </button>
           <button type="button" onClick={pick} disabled={!duration} className={darkButtonClass}>
             Usar este cuadro
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type Box = { x: number; y: number; w: number; h: number }; // en fracciones de la foto (0 a 1)
+
+const CROP_RATIOS: { label: string; ratio: number | null }[] = [
+  { label: "Libre", ratio: null },
+  { label: "4:5", ratio: 4 / 5 },
+  { label: "3:4", ratio: 3 / 4 },
+  { label: "1:1", ratio: 1 },
+  { label: "9:16", ratio: 9 / 16 },
+];
+
+/** Recortar una foto: se arrastra el recuadro y sus esquinas; sale una foto nueva. */
+function CropTool({
+  id,
+  onDone,
+  onCancel,
+}: {
+  id: string;
+  onDone: (file: File) => void;
+  onCancel: () => void;
+}) {
+  const src = useImageUrl(id);
+  const areaRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const [box, setBox] = useState<Box>({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 });
+  const [ratio, setRatio] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const drag = useRef<{ mode: string; px: number; py: number; start: Box } | null>(null);
+
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+  /** Ajusta el recuadro a una proporción, centrado y lo más grande posible. */
+  const applyRatio = (r: number | null) => {
+    setRatio(r);
+    if (!r || !size) return;
+    const imgRatio = size.w / size.h;
+    // r está en píxeles (ancho/alto); en fracciones: w/h = r / imgRatio
+    let w = 1;
+    let h = imgRatio / r;
+    if (h > 1) {
+      h = 1;
+      w = r / imgRatio;
+    }
+    setBox({ x: (1 - w) / 2, y: (1 - h) / 2, w, h });
+  };
+
+  // El modo (mover o una esquina) va en data-mode del elemento que se agarra.
+  const onDown = (e: React.PointerEvent<HTMLElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const mode = (e.target as HTMLElement).dataset.mode ?? "move";
+    (e.target as Element).setPointerCapture(e.pointerId);
+    drag.current = { mode, px: e.clientX, py: e.clientY, start: box };
+  };
+
+  const onMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    const area = areaRef.current?.getBoundingClientRect();
+    if (!d || !area || !size) return;
+    const dx = (e.clientX - d.px) / area.width;
+    const dy = (e.clientY - d.py) / area.height;
+    const s0 = d.start;
+    const min = 0.05;
+    if (d.mode === "move") {
+      setBox({ ...s0, x: clamp(s0.x + dx, 0, 1 - s0.w), y: clamp(s0.y + dy, 0, 1 - s0.h) });
+      return;
+    }
+    // Esquinas: n/s/e/w combinadas (por ejemplo "nw").
+    let { x, y, w, h } = s0;
+    if (d.mode.includes("e")) w = clamp(s0.w + dx, min, 1 - s0.x);
+    if (d.mode.includes("s")) h = clamp(s0.h + dy, min, 1 - s0.y);
+    if (d.mode.includes("w")) {
+      x = clamp(s0.x + dx, 0, s0.x + s0.w - min);
+      w = s0.w + (s0.x - x);
+    }
+    if (d.mode.includes("n")) {
+      y = clamp(s0.y + dy, 0, s0.y + s0.h - min);
+      h = s0.h + (s0.y - y);
+    }
+    if (ratio) {
+      // Mantiene la proporción: manda el ancho.
+      const k = size.w / size.h / ratio;
+      h = w * k;
+      if (d.mode.includes("n")) y = s0.y + s0.h - h;
+      if (y < 0 || y + h > 1) return;
+    }
+    setBox({ x, y, w, h });
+  };
+
+  const save = async () => {
+    if (!src || !size) return;
+    setSaving(true);
+    try {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const sx = Math.round(box.x * img.naturalWidth);
+      const sy = Math.round(box.y * img.naturalHeight);
+      const sw = Math.round(box.w * img.naturalWidth);
+      const sh = Math.round(box.h * img.naturalHeight);
+      const canvas = document.createElement("canvas");
+      canvas.width = sw;
+      canvas.height = sh;
+      canvas.getContext("2d")!.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+      const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.92));
+      if (blob) onDone(new File([blob], "recorte.jpg", { type: "image/jpeg" }));
+    } catch {
+      alert("No se pudo recortar esta foto.");
+      setSaving(false);
+    }
+  };
+
+  const handle = "absolute h-4 w-4 rounded-full border-2 border-white bg-ink shadow";
+
+  return (
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4"
+      onClick={(e) => {
+        e.stopPropagation();
+        if (e.target === e.currentTarget) onCancel();
+      }}
+    >
+      <div className="flex max-h-full w-full max-w-xl flex-col rounded-[24px] bg-white p-5 shadow-2xl">
+        <p className="mb-3 text-[15px] font-semibold tracking-[-0.02em]">Recortar</p>
+        <div className="flex min-h-0 justify-center">
+          <div
+            ref={areaRef}
+            className="relative touch-none select-none"
+            onPointerMove={onMove}
+            onPointerUp={() => (drag.current = null)}
+          >
+            {src && (
+              // eslint-disable-next-line @next/next/no-img-element -- blob: URL local
+              <img
+                src={src}
+                alt=""
+                draggable={false}
+                onLoad={(e) =>
+                  setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
+                }
+                className="block max-h-[60vh] max-w-full"
+              />
+            )}
+            {size && (
+              <div
+                className="absolute cursor-move outline outline-2 outline-white"
+                style={{
+                  left: `${box.x * 100}%`,
+                  top: `${box.y * 100}%`,
+                  width: `${box.w * 100}%`,
+                  height: `${box.h * 100}%`,
+                  boxShadow: "0 0 0 9999px rgba(0,0,0,0.55)",
+                }}
+                data-mode="move"
+                onPointerDown={onDown}
+              >
+                {(["nw", "ne", "sw", "se"] as const).map((c) => (
+                  <span
+                    key={c}
+                    data-mode={c}
+                    onPointerDown={onDown}
+                    className={`${handle} ${c.includes("n") ? "-top-2" : "-bottom-2"} ${
+                      c.includes("w") ? "-left-2" : "-right-2"
+                    } ${c === "nw" || c === "se" ? "cursor-nwse-resize" : "cursor-nesw-resize"}`}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-1.5">
+          {CROP_RATIOS.map((r) => (
+            <button
+              key={r.label}
+              type="button"
+              onClick={() => applyRatio(r.ratio)}
+              className={`rounded-full border px-3 py-1 text-[12px] ${
+                ratio === r.ratio ? "border-ink bg-ink text-white" : "border-black/15 bg-white"
+              }`}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+        <div className="mt-4 flex justify-end gap-2">
+          <button type="button" onClick={onCancel} className={buttonClass}>
+            Cancelar
+          </button>
+          <button type="button" onClick={save} disabled={!size || saving} className={darkButtonClass}>
+            {saving ? "Recortando…" : "Recortar"}
           </button>
         </div>
       </div>
